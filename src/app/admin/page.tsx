@@ -17,5 +17,12 @@ function DashboardContent(){
   catch(error){if(epoch===generation.current&&!controller.signal.aborted){setData(null);setState(isAccessDenial(error)?'denied':'error')}}
  },[]);
  useEffect(()=>{void load();return()=>{generation.current++;request.current?.abort()}},[load]);
- return <DashboardOverview data={data} state={state} capabilities={capabilities} onRetry={()=>void load()}/>;
+ return <>
+  <DashboardOverview data={data} state={state} capabilities={capabilities} onRetry={()=>void load()}/>
+  {state === 'ready' && (
+    <a href="/admin/website" className="mt-6 inline-block font-bold underline">
+      Website feedback, comments and usage statistics →
+    </a>
+  )}
+ </>;
 }

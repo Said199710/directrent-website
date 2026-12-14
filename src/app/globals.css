@@ -29,3 +29,6 @@ html:has([data-slot="sidebar-wrapper"]) {
   scrollbar-width: thin;
   scrollbar-color: #334155 transparent;
 }
+
+:focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

@@ -8,6 +8,7 @@ export const adminNavigation=[
   {href:'/admin/disputes',label:'Disputes',permission:'support.read',icon:'disputes'},
   {href:'/admin/payments',label:'Payments',permission:'finance.read',icon:'payments'},
   {href:'/admin/withdrawals',label:'Withdrawals',permission:'finance.read',icon:'withdrawals'},
+  {href:'/admin/website',label:'Website feedback',permission:'dashboard.read',icon:'website'},
   {href:'/admin/mail',label:'Company inbox',permission:'mail.read',icon:'mail'},
  ]},
  {label:'Workspace',items:[
