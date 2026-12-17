@@ -52,20 +52,15 @@ export default function IdentityCards(){
     a.download=card.number+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }
   return <details className="mb-6 rounded-xl border border-slate-700 p-4">
-    <summary className="cursor-pointer font-semibold">Identity cards · Staging</summary>
-    <p className="my-3 text-sm">Sample records only. Use the exact staff or accepted agent name. Anyone with the QR can see the photo.</p>
+    <summary className="cursor-pointer font-semibold">Identity cards · Live demo</summary>
+    <p className="my-3 text-sm">Temporary samples only. QR shows card status. Cards reset when the service restarts.</p>
     <form className="grid gap-3 md:grid-cols-2" onSubmit={e=>{
-      e.preventDefault();const form=e.currentTarget;const data=new FormData(form);
-      void run(async()=>{await request('',data);form.reset();await refresh(0)});
+      e.preventDefault();const kind=String(new FormData(e.currentTarget).get('kind'));
+      void run(async()=>{await request('?kind='+encodeURIComponent(kind),null);await refresh(0)});
     }}>
-      <input className={control} required type="number" min="1" name="holder" placeholder="User ID" aria-label="User ID"/>
-      <input className={control} required name="name" maxLength={70} placeholder="Registered name" aria-label="Registered name"/>
       <select name="kind" className={control} aria-label="Card type">
         <option value="EMP">Staff</option><option value="EX">Executive (super admin)</option><option value="AG">Authorized agent</option>
       </select>
-      <input className={control} required name="role" maxLength={50} placeholder="Job title (fixed for agents)" aria-label="Job title"/>
-      <label>Days <input className={control} required name="days" type="number" min="1" max="730" defaultValue={180}/></label>
-      <input aria-label="Portrait" required type="file" accept="image/jpeg,image/png" name="photo"/>
       <button className={control} disabled={busy}>Issue sample card</button>
     </form>
     <p role="status" className="my-3 text-amber-300">{busy?'Working…':message}</p>
