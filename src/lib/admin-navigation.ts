@@ -17,6 +17,13 @@ export const adminNavigation=[
   {href:'/admin/workspace/tasks',label:'Tasks',permission:'workspace.tasks',icon:'tasks'},
   {href:'/admin/workspace/announcements',label:'Announcements',permission:'workspace.announcements',icon:'announcements'},
  ]},
+ {label:'Identity & Security',items:[
+  {href:'/admin/security/overview',label:'Security Overview',permission:'SUPER',icon:'website'},
+  {href:'/admin/security/cards',label:'Identity Cards',permission:'SUPER',icon:'trust'},
+  {href:'/admin/security/visits',label:'Agent Visits',permission:'SUPER',icon:'tasks'},
+  {href:'/admin/security/incidents',label:'Security Incidents',permission:'SUPER',icon:'disputes'},
+  {href:'/admin/security/history',label:'Verification History',permission:'SUPER',icon:'audit'},
+ ]},
  {label:'Administration',items:[
   {href:'/admin/staff',label:'Staff',permission:'SUPER',icon:'staff'},
   {href:'/admin/roles',label:'Roles & permissions',permission:'SUPER',icon:'roles'},

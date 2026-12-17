@@ -67,7 +67,7 @@ export default function OfficialCards(){
     a.href=URL.createObjectURL(await (await request('/'+card.id+'/pdf')).blob());
     a.download=card.number+'-official.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
   }
-  return <details onToggle={e=>{if(e.currentTarget.open&&!busy)void run(()=>refresh(0))}} className="mb-6 rounded-xl border border-slate-700 p-4">
+  return <details open onToggle={e=>{if(e.currentTarget.open&&!busy)void run(()=>refresh(0))}} className="mb-6 rounded-xl border border-slate-700 p-4">
     <summary className="cursor-pointer font-semibold">Official identity cards</summary>
     {summary&&<section className="my-4">
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3">{Object.entries(summary.counts).map(([k,v])=>
