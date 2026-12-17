@@ -74,7 +74,7 @@ export default function OfficialCards(){
         <div key={k} className="rounded-xl border border-slate-700 bg-slate-900 p-3"><span className="text-xs text-slate-300">{k}</span><strong className="block text-xl">{v}</strong></div>)}</div>
       {summary.due.map(item=><p className="mt-2 text-amber-300" key={item.number}>Within {item.threshold} days · {item.number} · {item.days===0?'Expires today':item.days+' days left'}</p>)}
     </section>}
-    <p className="my-3 text-sm">Use the registered name and user ID. Anyone with a valid QR link can see the card number, title and expiry. Revocation is final.</p>
+    <p className="my-3 text-sm">Use the registered name and user ID. Anyone with a valid QR link can see the card number, title and expiry. Staff and executive names and photos stay private. Revocation is final.</p>
     <form className="grid gap-3 md:grid-cols-2" onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget;const data=new FormData(form);
       if((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='preview'){
@@ -91,7 +91,7 @@ export default function OfficialCards(){
       <label>Days · Executive ≤365 / Staff ≤730 / Agent ≤180<input className={control+' w-full'} name="days" required type="number" min={1} max={730} defaultValue={180}/></label>
       <label>Portrait · JPEG or PNG, max 3 MB<input className="block w-full" type="file" name="photo" onChange={e=>{const file=e.target.files?.[0];setPortrait("");if(!file)return;if(file.size>3000000){e.target.value="";setMessage("Photo exceeds 3 MB");return}const reader=new FileReader();reader.onload=()=>setPortrait(String(reader.result));reader.readAsDataURL(file)}} required accept="image/jpeg,image/png"/></label>
       {portrait&&<div role="img" aria-label="Portrait preview" className="h-36 w-28 rounded-lg bg-cover bg-center" style={{backgroundImage:'url("'+portrait+'")'}}/>}
-      <label className="md:col-span-2"><input type="checkbox" name="share" value="true"/> Holder agrees to show name and portrait to anyone with the QR link. Founder visibility is already enabled.</label>
+      {kind==='AG'&&<label className="md:col-span-2"><input type="checkbox" name="share" value="true"/> Agent consents to showing name and photo to QR holders only during assigned visits, until report submission or visit expiry.</label>}
       <button type="submit" value="preview" className={control} disabled={busy}>Preview both sides</button>
       <button className="rounded-lg bg-blue-600 p-3 text-white disabled:opacity-40" disabled={busy}>Issue official card</button>
     </form>
@@ -107,7 +107,7 @@ export default function OfficialCards(){
       {c.eligible&&c.status==='ACTIVE'&&<button disabled={busy} className={control} onClick={()=>void run(()=>download(c))}>PDF</button>}
       {c.eligible&&c.status==='ACTIVE'&&<button className={control} disabled={busy} onClick={()=>void run(()=>display(request('/'+c.id+'/pdf')))}>Open & print</button>}
       {['ACTIVE','SUSPENDED'].includes(c.status)&&<details key={c.version} className="my-2">
-        <summary className="cursor-pointer">Edit card · QR portrait {c.visible?'enabled':'hidden'}</summary>
+        <summary className="cursor-pointer">Edit card · QR portrait {c.kind==='AG'&&c.visible?'visit only':'hidden'}</summary>
         <form className="my-3 grid gap-3" onSubmit={e=>{
           e.preventDefault();const data=new FormData(e.currentTarget);
           if(!(data.get('photo') as File)?.size)data.delete('photo');
@@ -120,7 +120,7 @@ export default function OfficialCards(){
           <label>Registered name <input required className={control} name="name" defaultValue={c.name} maxLength={70}/></label>
           <label>Job title <input required className={control} name="role" defaultValue={c.role} readOnly={c.kind==='AG'||c.number==='DR-EX-0001'} maxLength={50}/></label>
           <label>Replace portrait <input name="photo" type="file" accept="image/png,image/jpeg"/></label>
-          <label><input type="checkbox" defaultChecked={c.visible} name="share" value="true"/> Holder agrees to show name and photo to anyone with the active QR.</label>
+          {c.kind==='AG'&&<label><input type="checkbox" defaultChecked={c.visible} name="share" value="true"/> Agent agrees to show name and photo to QR holders only during assigned visits before report submission.</label>}
           <button className={control} disabled={busy}>Save changes</button>
         </form>
       </details>}
