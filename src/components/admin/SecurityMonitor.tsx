@@ -16,7 +16,8 @@ const actions:Record<string,string>={lost:'Reported lost',replace:'Replaced',rev
 const rows=[['ACTIVE','Active card'],['VERIFIED','Verified account'],['UNVERIFIED','Unverified account'],['INVALID','Invalid'],['EXPIRED','Expired'],['SUSPENDED','Suspended'],['LOST','Lost'],['REVOKED','Revoked']];
 const control='rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-white';
 
-function Report({data:d,reload}:{data:Summary;reload:()=>void}){
+type View="overview"|"history"|"incidents";
+function Report({data:d,reload,view}:{view:View;data:Summary;reload:()=>void}){
  const {digital,printed}=d.totals;
  const total=(key:string)=>(digital[key]??0)+(printed[key]??0);
  const metrics:[string,number][]=[['QR checks',sum(digital)+sum(printed)],['Invalid',total('INVALID')],['Expired',total('EXPIRED')],['Alerts',d.alertCount]];
@@ -27,7 +28,14 @@ function Report({data:d,reload}:{data:Summary;reload:()=>void}){
     <div className="text-sm text-slate-300">{label}</div>
     <div className={label==='Alerts'&&n?'text-2xl font-semibold text-amber-300':'text-2xl font-semibold text-white'}>{n.toLocaleString('en-GB')}</div>
    </div>)}</div>
-  {d.trend?.length>0&&d.incidents&&<IncidentPanel data={d} reload={reload}/>}
+  {view!=='history'&&d.trend?.length>0&&d.incidents&&<IncidentPanel data={d} reload={reload} queue={view==='incidents'}/>}
+  {view==='overview'&&<div className="flex flex-wrap gap-4 text-sm text-blue-300"><a href="/admin/security/incidents">Review incidents →</a><a href="/admin/security/history">Verification history →</a></div>}
+  {view==='history'&&<div className="max-h-80 overflow-auto rounded-xl border border-slate-700 p-3">
+   <h3 className="font-semibold">Verification intervals · EAT</h3>
+   <p className="my-2 text-xs text-slate-400">Aggregated checks by interval start. No individual scan identifiers.</p>
+   <table className="w-full text-right text-sm tabular-nums"><thead><tr><th className="text-left">From</th><th>Checks</th><th>Rejected</th></tr></thead>
+    <tbody>{d.trend?.slice().reverse().map(b=><tr key={b.at} className="border-t border-slate-800"><td className="py-2 text-left">{time(b.at)}</td><td>{b.checks}</td><td>{b.rejected}</td></tr>)}</tbody>
+   </table></div>}
   <div className="grid gap-6 lg:grid-cols-2">
    <div><h3 className="font-semibold">Verification results</h3>
     <table className="mt-2 w-full text-right text-sm tabular-nums"><thead className="text-slate-400"><tr><th className="text-left">Result</th><th>Digital</th><th>Printed</th></tr></thead>
@@ -42,7 +50,7 @@ function Report({data:d,reload}:{data:Summary;reload:()=>void}){
   </div>
   <div className="border-t border-slate-700 pt-4"><h3 className="font-semibold">Current card status</h3>
    <p className="mt-1 text-sm text-slate-300">Lost {d.inventory.LOST??0} · Revoked {d.inventory.REVOKED??0} · Suspended {d.inventory.SUSPENDED??0}</p>
-   <details className="mt-4 text-sm"><summary className="cursor-pointer">Audit history · latest 12 card changes across all dates</summary>
+   <details open={view==='history'} className="mt-4 text-sm"><summary className="cursor-pointer">Audit history · latest 12 card changes across all dates</summary>
     {!d.history.length&&<p>No card changes recorded.</p>}
     {d.history.map((h,i)=><div className="flex flex-wrap justify-between gap-2 border-b border-slate-800 py-2" key={i}><span>{actions[h.action]??h.action}</span><span className="text-slate-400">{fmt.format(new Date(h.at))} EAT</span></div>)}
    </details>
@@ -50,7 +58,7 @@ function Report({data:d,reload}:{data:Summary;reload:()=>void}){
  </>;
 }
 
-function Panel(){
+function Panel({view}:{view:View}){
  const [days,setDays]=useState(1);
  const [revision,refresh]=useState(0);
  const [data,setData]=useState<Summary|null>(null);
@@ -78,14 +86,12 @@ function Panel(){
    <button type="button" className={control} onClick={()=>{setData(null);setError(false);refresh(x=>x+1)}}>Refresh</button>
    <span className="text-xs text-slate-400">Checks for alerts every 15 seconds while open</span>
   </div>
-  {error?<p role="alert" className="text-amber-300">Monitoring unavailable. Check your super admin session and retry.</p>:data?<Report data={data} reload={()=>refresh(x=>x+1)}/>:<p role="status">Loading QR activity…</p>}
+  {error?<p role="alert" className="text-amber-300">Monitoring unavailable. Check your super admin session and retry.</p>:data?<Report view={view} data={data} reload={()=>refresh(x=>x+1)}/>:<p role="status">Loading QR activity…</p>}
  </div>;
 }
 
-export default function SecurityMonitor(){
- const [open,setOpen]=useState(false);
- return <section className="mb-5 rounded-xl border border-slate-700 bg-slate-950 p-4 text-slate-100">
-  <button type="button" className="flex w-full items-center justify-between text-left font-semibold" aria-expanded={open} onClick={()=>setOpen(!open)}>Security monitoring <span className="text-sm text-blue-300">{open?'Hide':'View'}</span></button>
-  {open&&<Panel/>}
+export default function SecurityMonitor({view}:{view:View}){
+ return <section className="rounded-xl border border-slate-700 bg-slate-950 p-4 text-slate-100">
+  <Panel view={view}/>
  </section>;
 }
