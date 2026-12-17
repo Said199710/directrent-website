@@ -1,9 +1,10 @@
 "use client";
+import IncidentPanel,{type Activity} from './IncidentPanel';
 import {useEffect,useState} from 'react';
 import {adminApi} from '@/lib/admin-api';
 
 type Counts=Record<string,number>;
-type Summary={
+type Summary=Activity&{
   asOf:number;since:number;threshold:number;alertCount:number;
   totals:{digital:Counts;printed:Counts};inventory:Counts;
   alerts:{at:number;count:number}[];history:{at:string;action:string}[];
@@ -15,7 +16,7 @@ const actions:Record<string,string>={lost:'Reported lost',replace:'Replaced',rev
 const rows=[['ACTIVE','Active card'],['VERIFIED','Verified account'],['UNVERIFIED','Unverified account'],['INVALID','Invalid'],['EXPIRED','Expired'],['SUSPENDED','Suspended'],['LOST','Lost'],['REVOKED','Revoked']];
 const control='rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-white';
 
-function Report({data:d}:{data:Summary}){
+function Report({data:d,reload}:{data:Summary;reload:()=>void}){
  const {digital,printed}=d.totals;
  const total=(key:string)=>(digital[key]??0)+(printed[key]??0);
  const metrics:[string,number][]=[['QR checks',sum(digital)+sum(printed)],['Invalid',total('INVALID')],['Expired',total('EXPIRED')],['Alerts',d.alertCount]];
@@ -26,6 +27,7 @@ function Report({data:d}:{data:Summary}){
     <div className="text-sm text-slate-300">{label}</div>
     <div className={label==='Alerts'&&n?'text-2xl font-semibold text-amber-300':'text-2xl font-semibold text-white'}>{n.toLocaleString('en-GB')}</div>
    </div>)}</div>
+  {d.trend?.length>0&&d.incidents&&<IncidentPanel data={d} reload={reload}/>}
   <div className="grid gap-6 lg:grid-cols-2">
    <div><h3 className="font-semibold">Verification results</h3>
     <table className="mt-2 w-full text-right text-sm tabular-nums"><thead className="text-slate-400"><tr><th className="text-left">Result</th><th>Digital</th><th>Printed</th></tr></thead>
@@ -63,7 +65,7 @@ function Panel(){
      }catch{
        if(!controller.signal.aborted){setData(null);setError(true)}
      }
-     if(!controller.signal.aborted)timer=window.setTimeout(load,60000);
+     if(!controller.signal.aborted)timer=window.setTimeout(load,15000);
    }
    void load();
    return ()=>{controller.abort();window.clearTimeout(timer)};
@@ -74,9 +76,9 @@ function Panel(){
     <option value="1">Last 24 hours</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option>
    </select>
    <button type="button" className={control} onClick={()=>{setData(null);setError(false);refresh(x=>x+1)}}>Refresh</button>
-   <span className="text-xs text-slate-400">Refreshes every minute</span>
+   <span className="text-xs text-slate-400">Checks for alerts every 15 seconds while open</span>
   </div>
-  {error?<p role="alert" className="text-amber-300">Monitoring unavailable. Check your super admin session and retry.</p>:data?<Report data={data}/>:<p role="status">Loading QR activity…</p>}
+  {error?<p role="alert" className="text-amber-300">Monitoring unavailable. Check your super admin session and retry.</p>:data?<Report data={data} reload={()=>refresh(x=>x+1)}/>:<p role="status">Loading QR activity…</p>}
  </div>;
 }
 
