@@ -1,0 +1,32 @@
+"use client";
+import { useState, type FormEvent } from "react";
+
+export default function DirectRentAIWidget() {
+  const [open, setOpen] = useState(false);
+  const [lang, setLang] = useState<"sw" | "en">("sw");
+  const [message, setMessage] = useState("");
+  const [turns, setTurns] = useState<{q:string;a:string}[]>([]);
+  const sw = lang === "sw";
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const q = message.trim();
+    if (!q || q.length > 1000 || turns.length >= 10) return;
+    const a = sw ? "Huu ni mfano wa majaribio. DirectRent inalenga kuunganisha wapangaji na wenye nyumba." : "This is a test preview. DirectRent aims to connect tenants and landlords.";
+    setTurns(old => [...old, {q,a}]);
+    setMessage("");
+  }
+  return <aside className="fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)] text-sm">
+    {open && <section aria-label="DirectRent AI preview" className="mb-3 flex w-80 max-w-full flex-col gap-3 rounded-2xl border bg-white p-4 text-slate-900 shadow-xl">
+      <header className="flex items-center justify-between"><strong>DirectRent AI · Preview</strong><button type="button" onClick={()=>setOpen(false)} aria-label="Close chat">✕</button></header>
+      <label>Language <select value={lang} onChange={e=>setLang(e.target.value==="en"?"en":"sw")}><option value="sw">Kiswahili</option><option value="en">English</option></select></label>
+      <p>{sw?"Usitume taarifa binafsi au nywila. Majibu ni ya majaribio.":"Do not send personal information or passwords. Replies are for testing."}</p>
+      <div role="log" aria-live="polite" className="max-h-52 space-y-2 overflow-auto">
+        {turns.map((t,i)=><div key={i} className="space-y-1"><p className="break-words rounded-lg bg-slate-100 p-2">{t.q}</p><p className="rounded-lg bg-teal-50 p-2">{t.a}</p></div>)}
+      </div>
+      <form onSubmit={submit} className="flex gap-2"><input aria-label={sw?"Swali":"Question"} className="min-w-0 flex-1 rounded border p-2" value={message} maxLength={1000} onChange={e=>setMessage(e.target.value)} placeholder={sw?"Uliza kuhusu DirectRent":"Ask about DirectRent"}/><button disabled={!message.trim()||turns.length>=10} className="rounded bg-teal-800 px-3 text-white disabled:opacity-50">{sw?"Tuma":"Send"}</button></form>
+      <button type="button" onClick={()=>{setTurns([]);setMessage("")}} className="underline">{sw?"Futa mazungumzo":"Clear conversation"}</button>
+      <a href="https://downloads.directrent.app/directrent-latest.apk" className="rounded bg-teal-800 p-2 text-center text-white">{sw?"Pakua DirectRent (Android)":"Download DirectRent (Android)"}</a>
+    </section>}
+    <button type="button" aria-expanded={open} onClick={()=>setOpen(!open)} className="ml-auto block rounded-full bg-teal-800 px-5 py-3 font-semibold text-white shadow-lg">DirectRent AI</button>
+  </aside>;
+}
