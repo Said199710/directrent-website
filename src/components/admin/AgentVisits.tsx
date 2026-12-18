@@ -25,7 +25,54 @@ function tone(v:Visit){
  default:return 'bg-blue-500/10 text-blue-300';
  }
 }
+type PropertyRow={id:number;title:string;unit:string;area:string;lat:number|null;lng:number|null;verification:string;multi:boolean};
+function PropertyPicker({select}:{select:(row:PropertyRow|null)=>void}){
+ const [q,setQ]=useState('');
+ const [rows,setRows]=useState<PropertyRow[]>([]);
+ const [hint,setHint]=useState('');
+ const sequence=useRef(0);
+ async function search(){
+   const id=++sequence.current;
+   select(null);setRows([]);setHint('Searching…');
+   try{
+     const results=await adminApi<PropertyRow[]>('/uwakala/properties/search',{method:'POST',body:JSON.stringify({query:q.trim()})});
+     if(id!==sequence.current)return;
+     setRows(results);setHint(results.length?'Select a property. Up to 12 matches shown.':'No matching property.');
+   }catch{if(id===sequence.current)setHint('Search failed. Check access and try again.')}
+ }
+ useEffect(()=>()=>{sequence.current++},[]);
+ const valid=q.trim().length>=2||/^\d+$/.test(q.trim());
+ return <div className="sm:col-span-2 space-y-2">
+  <label className="grid gap-1">Property name or Listing ID
+   <input type="search" className={field} maxLength={80} value={q} onChange={e=>{sequence.current++;select(null);setRows([]);setHint('');setQ(e.target.value)}}
+    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(valid)void search()}}}/>
+  </label>
+  <button type="button" className={button} disabled={!valid} onClick={()=>void search()}>Find property</button>
+  <p role="status">{hint}</p>
+  {rows.map(r=><button type="button" key={r.id} className={button+' block w-full text-left'} onClick={()=>{select(r);setRows([]);setHint('')}}>
+    #{r.id} · {r.title} · {r.area} · {r.verification}</button>)}
+ </div>
+}
+function VisitSlot({agents,visits,visit}:{agents:Agent[];visits:Visit[];visit?:Visit}){
+ const [time,setTime]=useState(visit?local(visit.scheduledAt):'');
+ const start=Date.parse(time+':00+03:00');
+ const loads=agents.map(a=>{
+   const jobs=visits.filter(v=>v.agentId===a.id&&v.id!==visit?.id&&v.status==='assigned');
+   const count=jobs.filter(v=>local(v.scheduledAt).slice(0,10)===time.slice(0,10)).length;
+   const conflict=jobs.some(v=>Math.abs(Date.parse(v.scheduledAt)-start)<3600000);
+   return {a,count,conflict};
+ }).sort((x,y)=>Number(x.conflict)-Number(y.conflict)||x.count-y.count);
+ return <>
+  <label className="grid gap-1">Scheduled time · EAT<input required className={field} type="datetime-local" name="scheduledAt" value={time} onChange={e=>setTime(e.target.value)}/></label>
+  <label className="grid gap-1">Active agent · 60 min spacing<select key={time} className={field} required name="agentId" defaultValue="">
+   <option value="">{time?'Choose agent':'Choose time first'}</option>
+   {time&&loads.map(({a,count,conflict})=><option key={a.id} disabled={conflict} value={a.id}>{a.name} · {a.id.slice(0,8)} · {count} assigned that day · {conflict?'Busy':'Free'}</option>)}
+  </select></label>
+ </>
+}
 export default function AgentVisits(){
+ const [row,select]=useState<PropertyRow|null>(null);
+ const ready=row&&row.area&&row.lat!=null&&row.lng!=null&&Math.abs(row.lat)<=90&&Math.abs(row.lng)<=180;
  const [data,setData]=useState<State|null>(null);
  const [message,notify]=useState('');
  const [error,fail]=useState('');
@@ -59,7 +106,7 @@ export default function AgentVisits(){
    try{
      const next=await adminApi<State>('/uwakala/action',{method:'POST',body:JSON.stringify(payload)});
      if(next.role!=='owner')throw Error('Check access.');
-     setData(next);notify('Saved.');expand('');choose('Visits');setStatus('');setQuery('');
+     setData(next);select(null);notify('Saved.');expand('');choose('Visits');setStatus('');setQuery('');
    }catch(e){fail((e as Error).message+' Check the current state before retrying.')}
    finally{setBusy(false)}
  }
@@ -69,9 +116,9 @@ export default function AgentVisits(){
  const matches=visits.filter(v=>(tab!=='Reports'||v.notes||v.status==='submitted')&&(!status||statusOf(v)===status)&&[v.property,v.unit,v.id,names.get(v.agentId)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pending=visits.filter(v=>v.status==='submitted').length;
  const attention=visits.filter(v=>['overdue','report overdue','missed'].includes(statusOf(v))).length;
- const agentOptions=active.map(a=><option key={a.id} value={a.id}>{a.name} · {a.id.slice(0,8)}</option>);
  function schedule(e:FormEvent<HTMLFormElement>,v?:Visit){
    e.preventDefault();
+   if(!v&&!ready)return;
    const f=new FormData(e.currentTarget);
    const scheduledAt=String(f.get('scheduledAt'))+':00+03:00';
    if(Date.parse(scheduledAt)<=Date.now()||scheduledAt.slice(11,16)>='17:00'){fail('Choose a future time before 17:00 EAT.');return}
@@ -81,25 +128,28 @@ export default function AgentVisits(){
  }
  function form(v?:Visit){
    return <form key={v?.id??'new'} onSubmit={e=>schedule(e,v)} className="mt-4 grid gap-3 sm:grid-cols-2">
-    <label className="grid gap-1">Active agent<select className={field} required name="agentId" defaultValue={active.some(a=>a.id===v?.agentId)?v?.agentId:''}><option value="">Choose agent</option>{agentOptions}</select></label>
-    <label className="grid gap-1">Scheduled time · EAT<input required className={field} type="datetime-local" name="scheduledAt" defaultValue={v?local(v.scheduledAt):''}/></label>
+    {!v&&<PropertyPicker select={select}/>}
+    {!v&&row&&<div key={row.id} className="sm:col-span-2 grid gap-2 rounded-lg bg-slate-900 p-3">
+      <strong>#{row.id} · {row.title} · {row.verification}</strong>
+      <input type="hidden" name="listingId" value={row.id}/>
+      <label>Unit <input className={field} required name="unit" defaultValue={row.unit} placeholder={row.multi?'Enter agreed unit':''} maxLength={70}/></label>
+      <label>Area <input className={field} readOnly name="area" value={row.area}/></label>
+      {ready?<><input type="hidden" name="lat" value={String(row.lat)}/><input type="hidden" name="lng" value={String(row.lng)}/>
+      <span>{row.lat}, {row.lng} · <a className="text-blue-300 underline" target="_blank" rel="noopener noreferrer" href={'https://www.google.com/maps/search/?api=1&query='+row.lat+','+row.lng}>Open in Google Maps</a></span></>:<p role="alert">Correct the listing area or coordinates before scheduling.</p>}
+    </div>}
+    <VisitSlot agents={active} visits={visits} visit={v}/>
     {!v&&<>
-     <label className="grid gap-1">Listing ID<input className={field} required name="listingId" type="number" min="1"/></label>
-     <label className="grid gap-1">Unit<input className={field} required name="unit" maxLength={70}/></label>
-     <label className="grid gap-1">Area<input className={field} required name="area" maxLength={100}/></label>
      <label className="grid gap-1">Visit fee · TZS<input className={field} required name="fee" type="number" min="0" max="10000000"/></label>
-     <label className="grid gap-1">Property latitude<input required className={field} name="lat" type="number" step="any" min="-90" max="90"/></label>
-     <label className="grid gap-1">Property longitude<input required className={field} name="lng" type="number" step="any" min="-180" max="180"/></label>
      <label className="grid gap-1">Referring agent, if any<select name="referrerId" className={field}><option value="">None</option>{agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
     </>}
-    <label className="sm:col-span-2"><input type="checkbox" required/> The landlord agreed to this assignment and visit time.</label>
-    <button className={submit} disabled={busy||!active.length}>{v?'Save new assignment':'Assign visit'}</button>
+    <label className="sm:col-span-2"><input key={row?.id} type="checkbox" required/> The landlord agreed to this assignment and visit time.</label>
+    <button className={submit} disabled={busy||!active.length||(!v&&!ready)}>{v?'Save new assignment':'Assign visit'}</button>
    </form>;
  }
  return <section className="space-y-4 text-sm text-slate-200">
   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Visits',visits.length],['Active agents',active.length],['Reports to review',pending],['Late or missed',attention]].map(([k,n])=><div className={panel} key={k}><span className="text-slate-400">{k}</span><strong className="mt-1 block text-2xl">{data?n:'—'}</strong></div>)}</div>
-  <div className="flex flex-wrap gap-2">{['Visits','New assignment','Reports','Agents & fees'].map(t=><button key={t} disabled={busy} aria-pressed={tab===t} className={tab===t?submit:button} onClick={()=>{choose(t);expand('');setStatus('');setQuery('');setLimit(25);notify('')}}>{t}</button>)}
-   <button className={button+' ml-auto'} disabled={busy} onClick={()=>{expand('');reload(x=>x+1)}}>Refresh</button>
+  <div className="flex flex-wrap gap-2">{['Visits','New assignment','Reports','Agents & fees'].map(t=><button key={t} disabled={busy} aria-pressed={tab===t} className={tab===t?submit:button} onClick={()=>{select(null);choose(t);expand('');setStatus('');setQuery('');setLimit(25);notify('')}}>{t}</button>)}
+   <button className={button+' ml-auto'} disabled={busy} onClick={()=>{expand('');select(null);reload(x=>x+1)}}>Refresh</button>
   </div>
   {message&&<p role="status" className="text-emerald-300">{message}</p>}
   {error&&<p role="alert" className="text-amber-300">{error}</p>}
