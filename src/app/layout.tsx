@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import Footer from "@/components/Footer";
+import DirectRentAIWidget from "@/components/DirectRentAIWidget";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://directrent.app"),
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Footer />
+        {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_PREVIEW === "true" && <DirectRentAIWidget />}
       </body>
     </html>
   );
