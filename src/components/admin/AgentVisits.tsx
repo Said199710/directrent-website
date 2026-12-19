@@ -70,6 +70,106 @@ function VisitSlot({agents,visits,visit}:{agents:Agent[];visits:Visit[];visit?:V
   </select></label>
  </>
 }
+const periods=['Today','This week','This month','All time'] as const;
+type Period=typeof periods[number];
+
+function inPeriod(rows:Visit[],period:Period,now:Date){
+ const today=local(now.toISOString()).slice(0,10);
+ const monday=new Date(today+'T00:00:00Z');
+ monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+ const start=period==='Today'?today:period==='This week'?monday.toISOString().slice(0,10):today.slice(0,7)+'-01';
+ return rows.filter(v=>{
+   const day=local(v.scheduledAt).slice(0,10);
+   return v.status!=='cancelled' && Date.parse(v.scheduledAt)<=now.getTime() && (period==='All time'||day>=start);
+ });
+}
+
+function totals(rows:Visit[]){
+ const approved=rows.filter(v=>v.status==='approved');
+ const count=(status:string)=>rows.filter(v=>v.status===status).length;
+ const amount=(paid:boolean)=>approved.filter(v=>v.paid===paid).reduce((sum,v)=>sum+v.fee,0);
+ return {
+   approved:approved.length, rejected:count('rejected'), pending:count('submitted'), changes:count('changes'),
+   rate:rows.length?(100*approved.length/rows.length).toFixed(1)+'%':'—',
+   overdue:rows.filter(v=>['overdue','report overdue'].includes(statusOf(v))).length,
+   missed:rows.filter(v=>v.progress==='missed').length,
+   paid:amount(true), unpaid:amount(false)
+ };
+}
+
+function downloadFees(rows:Visit[]){
+ const header='Scheduled date EAT,Scheduled time EAT,Review status,Approved fee TZS,Payment record';
+ const lines=rows.map(v=>{
+   const approved=v.status==='approved';
+   const state=['approved','rejected','changes','submitted','assigned'].includes(v.status)?v.status:'other';
+   return [local(v.scheduledAt).replace('T',','),state,approved?v.fee:'',approved?(v.paid?'Recorded paid':'Unpaid'):''].join(',');
+ });
+ const url=URL.createObjectURL(new Blob([[header,...lines].join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ const link=document.createElement('a');
+ link.href=url;
+ link.download='DirectRent-visit-fees.csv';
+ link.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+function Performance({agents,visits}:{agents:Agent[];visits:Visit[]}){
+ const [period,setPeriod]=useState<Period>('All time');
+ const [agent,setAgent]=useState('');
+ const rows=inPeriod(visits.filter(v=>!agent||v.agentId===agent),period,new Date());
+ const summary=totals(rows);
+ const grouped=new Map<string,Visit[]>();
+ for(const row of rows){
+   if(!grouped.has(row.agentId))grouped.set(row.agentId,[]);
+   grouped.get(row.agentId)!.push(row);
+ }
+ return <section className="space-y-4">
+  <h2 className="text-lg font-semibold">Performance & earnings</h2>
+  <div className="flex flex-wrap gap-3">
+   <select aria-label="Period" className={field} value={period} onChange={e=>setPeriod(e.target.value as Period)}>
+    {periods.map(p=><option key={p}>{p}</option>)}
+   </select>
+   <select aria-label="Agent" className={field+' max-w-full'} value={agent} onChange={e=>setAgent(e.target.value)}>
+    <option value="">All agents</option>
+    {agents.map(a=><option key={a.id} value={a.id}>{a.name} · {a.id.slice(0,8)}</option>)}
+   </select>
+  </div>
+  <p className="text-slate-400">By scheduled visit time in EAT through now. Weeks start Monday. Cancelled visits are excluded. Completion is approved visits divided by visits due.</p>
+  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+   {Object.entries({'Visits due':rows.length,'Completion':summary.rate,'Approved unpaid':money(summary.unpaid),'Recorded paid':money(summary.paid)}).map(([label,value])=>
+    <div className={panel} key={label}>{label}<strong className="block text-lg">{value}</strong></div>)}
+  </div>
+  <p className="text-slate-400">Fees use the current payment record for approved visits, grouped by visit date. Payment dates are unavailable. No transfers are made here.</p>
+  {!rows.length&&<p>No visits due in this period.</p>}
+  {agents.filter(a=>!agent||a.id===agent).map(a=>{
+   const list=grouped.get(a.id)??[];
+   const t=totals(list);
+   return <article className={panel+' space-y-3'} key={a.id}>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+     <strong>{a.name} · {a.id.slice(0,8)}</strong>
+     <button className={button} disabled={!list.length} onClick={()=>downloadFees(list)}>Download fee CSV</button>
+    </div>
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+     <span>Approved · {t.approved}/{list.length} ({t.rate})</span>
+     <span>Rejected · {t.rejected}</span><span>Changes requested · {t.changes}</span>
+     <span>Awaiting review · {t.pending}</span><span>Currently overdue · {t.overdue}</span>
+     <span>No arrival recorded · {t.missed}</span>
+     <span>Approved unpaid · {money(t.unpaid)}</span><span>Recorded paid · {money(t.paid)}</span>
+    </div>
+    <p className="text-xs text-slate-400">Missing arrival records require follow-up before concluding absence.</p>
+    {!!list.length&&<details>
+     <summary className="cursor-pointer text-blue-300">Visit and fee history</summary>
+     <ul className="mt-2 max-h-80 divide-y divide-slate-800 overflow-auto">
+      {list.map(v=><li key={v.id} className="flex flex-wrap justify-between gap-2 py-2">
+       <span>{stamp.format(new Date(v.scheduledAt))} EAT · {title(v)}</span>
+       <span>{statusOf(v)} {v.status==='approved'&&(' · '+money(v.fee)+(v.paid?' recorded paid':' unpaid'))}</span>
+      </li>)}
+     </ul>
+    </details>}
+   </article>;
+  })}
+ </section>
+}
+
 export default function AgentVisits(){
  const [row,select]=useState<PropertyRow|null>(null);
  const ready=row&&row.area&&row.lat!=null&&row.lng!=null&&Math.abs(row.lat)<=90&&Math.abs(row.lng)<=180;
@@ -148,7 +248,7 @@ export default function AgentVisits(){
  }
  return <section className="space-y-4 text-sm text-slate-200">
   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Visits',visits.length],['Active agents',active.length],['Reports to review',pending],['Late or missed',attention]].map(([k,n])=><div className={panel} key={k}><span className="text-slate-400">{k}</span><strong className="mt-1 block text-2xl">{data?n:'—'}</strong></div>)}</div>
-  <div className="flex flex-wrap gap-2">{['Visits','New assignment','Reports','Agents & fees'].map(t=><button key={t} disabled={busy} aria-pressed={tab===t} className={tab===t?submit:button} onClick={()=>{select(null);choose(t);expand('');setStatus('');setQuery('');setLimit(25);notify('')}}>{t}</button>)}
+  <div className="flex flex-wrap gap-2">{['Visits','New assignment','Reports','Agents & fees','Performance'].map(t=><button key={t} disabled={busy} aria-pressed={tab===t} className={tab===t?submit:button} onClick={()=>{select(null);choose(t);expand('');setStatus('');setQuery('');setLimit(25);notify('')}}>{t}</button>)}
    <button className={button+' ml-auto'} disabled={busy} onClick={()=>{expand('');select(null);reload(x=>x+1)}}>Refresh</button>
   </div>
   {message&&<p role="status" className="text-emerald-300">{message}</p>}
@@ -156,7 +256,7 @@ export default function AgentVisits(){
   {!data?(!error&&<p>Loading visits…</p>):tab==='New assignment'?<div className={panel}>
    <h2 className="text-lg font-semibold">Schedule a visit</h2><p className="text-slate-400">Use the agreed property location. Visits must start before 17:00 EAT.</p>
    {!active.length&&<p>No active agents available.</p>}{form()}
-  </div>:tab==='Agents & fees'?<>
+  </div>:tab==='Performance'?<Performance agents={agents} visits={visits}/>:tab==='Agents & fees'?<>
    <p className="text-slate-400">All assignments · Fees reflect recorded visit amounts only. No transfers are initiated here.</p>
    {!agents.length&&<p>No agents found.</p>}
    {agents.map(a=>{
