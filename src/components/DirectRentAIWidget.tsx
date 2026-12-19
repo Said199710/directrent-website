@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect, type FormEvent } from "react";
-import { Bot, Sparkles } from "lucide-react";
+import { Bot, Sparkles, ChevronUp, X } from "lucide-react";
+import styles from "./DirectRentAIWidget.module.css";
 
 const PREVIEW_URL = "http://127.0.0.1:8090";
 const SUPPORT_LINK = "mailto:support@directrent.app";
@@ -122,6 +123,15 @@ export default function DirectRentAIWidget() {
         <a onClick={()=>track("download_click")} href="https://downloads.directrent.app/directrent-latest.apk" className="block rounded-lg bg-teal-800 px-3 py-2 text-center font-medium text-white hover:bg-teal-900">{sw?"Pakua DirectRent (Android)":"Download DirectRent (Android)"}</a>
       </div>
     </section>}
-    <button type="button" aria-expanded={open} aria-label={sw?"Fungua au funga DirectRent AI":"Open or close DirectRent AI"} onClick={toggle} className="ml-auto block rounded-full bg-teal-800 px-5 py-3 font-semibold text-white shadow-lg">DirectRent AI</button>
+    <button type="button" aria-expanded={open} aria-label={sw?(open?"Funga DirectRent AI":"Fungua DirectRent AI"):(open?"Close DirectRent AI":"Open DirectRent AI")} onClick={toggle} className={`ml-auto flex items-center gap-2.5 rounded-full border border-teal-700 bg-teal-900 p-1.5 pr-4 text-left text-white shadow-lg shadow-teal-900/20 transition-colors hover:bg-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700 ${open?"":styles.floatingLauncher}`}>
+      <span aria-hidden="true" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-teal-200 via-cyan-100 to-white text-teal-900">
+        {open?<X size={22} strokeWidth={2}/>:<><Bot size={26} strokeWidth={1.9}/><Sparkles size={12} strokeWidth={2.4} className="absolute -right-0.5 -top-0.5 rounded-full bg-teal-900 p-px text-cyan-200"/></>}
+      </span>
+      <span className="leading-tight">
+        <span className="block text-sm font-semibold">DirectRent AI</span>
+        <span className="block text-[11px] text-teal-100">{open?(sw?"Funga mazungumzo":"Close chat"):(sw?"Uliza swali":"Ask a question")}</span>
+      </span>
+      {!open && <ChevronUp aria-hidden="true" size={15} className="ml-0.5 text-teal-200"/>}
+    </button>
   </aside>;
 }
