@@ -1,5 +1,11 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import TrackedLink from "@/components/TrackedLink";
 export default function Footer() {
+  const pathname = usePathname();
+  if (pathname === "/admin" || pathname?.startsWith("/admin/")) return null;
+
   return (
     <footer className="bg-slate-950 px-6 py-14 text-white">
       <div className="mx-auto grid max-w-7xl gap-10 md:grid-cols-4">
