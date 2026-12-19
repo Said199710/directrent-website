@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef, useEffect, type FormEvent } from "react";
+import { Bot, Sparkles } from "lucide-react";
 
 const PREVIEW_URL = "http://127.0.0.1:8090";
 const QUICK_ACTIONS = {
@@ -66,7 +67,10 @@ export default function DirectRentAIWidget() {
   return <aside className="fixed bottom-3 right-3 z-50 max-w-[calc(100vw-1.5rem)] text-sm sm:bottom-5 sm:right-5">
     {open && <section aria-label={sw?"Msaidizi wa DirectRent":"DirectRent assistant"} className="mb-3 flex h-[min(640px,calc(100dvh-6rem))] w-[360px] max-w-full flex-col overflow-hidden rounded-2xl border border-teal-100 bg-white text-slate-900 shadow-2xl">
       <header className="flex shrink-0 items-center gap-3 bg-teal-900 px-4 py-3 text-white">
-        <img src="/icons/directrent-app-icon.png" alt="" width={36} height={36} className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain"/>
+        <span aria-hidden="true" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-teal-200/40 bg-gradient-to-br from-teal-200 via-cyan-100 to-white text-teal-900 shadow-sm">
+          <Bot size={27} strokeWidth={1.8}/>
+          <Sparkles size={12} strokeWidth={2.4} className="absolute -right-1 -top-1 rounded-full bg-teal-900 p-px text-cyan-200"/>
+        </span>
         <div className="min-w-0 flex-1"><strong className="block text-base">DirectRent AI</strong><p className="text-xs text-teal-100">{sw?"Msaidizi wa makazi · Majaribio":"Rental assistant · Preview"}</p></div>
         <button type="button" onClick={()=>setOpen(false)} aria-label={sw?"Funga chat":"Close chat"} className="rounded-lg p-2 hover:bg-teal-800">✕</button>
       </header>
