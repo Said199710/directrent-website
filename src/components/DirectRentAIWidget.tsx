@@ -46,9 +46,20 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
   const [handoffReason, setHandoffReason] = useState("");
   const [showActions, setShowActions] = useState(true);
   const logRef = useRef<HTMLDivElement>(null);
+  const latestAnswerRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (open && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [open, turns, busy]);
+    const log = logRef.current;
+    if (!open || !log) return;
+    if (busy || (showActions && turns.length > 0)) {
+      log.scrollTop = log.scrollHeight;
+    } else if (latestAnswerRef.current) {
+      // Start at the latest reply, not its tail. Long answers remain scrollable.
+      const offset = latestAnswerRef.current.getBoundingClientRect().top - log.getBoundingClientRect().top;
+      log.scrollTop += offset - 12;
+    } else {
+      log.scrollTop = 0;
+    }
+  }, [open, turns, busy, showActions]);
   const sw = lang === "sw";
   const needsChallenge = mode === "public" && !session.current && !challenge;
   async function send(question: string) {
@@ -124,56 +135,55 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
     if (!open && isMock) track("widget_open");
     setOpen(!open);
   }
-  return <aside className="fixed bottom-3 right-3 z-50 max-w-[calc(100vw-1.5rem)] text-sm sm:bottom-5 sm:right-5">
-    {open && <section aria-label={sw?"Msaidizi wa DirectRent":"DirectRent assistant"} className="mb-3 flex h-[min(640px,calc(100dvh-6rem))] w-[360px] max-w-full flex-col overflow-hidden rounded-2xl border border-teal-100 bg-white text-slate-900 shadow-2xl">
-      <header className="flex shrink-0 items-center gap-3 bg-teal-900 px-4 py-3 text-white">
-        <span aria-hidden="true" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-teal-200/40 bg-gradient-to-br from-teal-200 via-cyan-100 to-white text-teal-900 shadow-sm">
-          <Bot size={27} strokeWidth={1.8}/>
+  return <aside className="fixed bottom-2 right-2 z-50 max-w-[calc(100vw_-_1rem)] text-sm sm:bottom-5 sm:right-5">
+    {open ? <section aria-label={sw?"Msaidizi wa DirectRent":"DirectRent assistant"} className="flex h-[min(740px,calc(100dvh_-_1rem))] w-[420px] max-w-full flex-col overflow-hidden rounded-2xl border border-teal-100 bg-white text-slate-900 shadow-2xl sm:h-[min(740px,calc(100dvh_-_2.5rem))]">
+      <header className="flex shrink-0 items-center gap-3 bg-teal-900 px-3 py-2 text-white">
+        <span aria-hidden="true" className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-teal-200/40 bg-gradient-to-br from-teal-200 via-cyan-100 to-white text-teal-900 shadow-sm">
+          <Bot size={25} strokeWidth={1.8}/>
           <Sparkles size={12} strokeWidth={2.4} className="absolute -right-1 -top-1 rounded-full bg-teal-900 p-px text-cyan-200"/>
         </span>
         <div className="min-w-0 flex-1"><strong className="block text-base">DirectRent AI</strong><p className="text-xs text-teal-100">{mode==="public"?(sw?"Msaidizi wa makazi":"Rental assistant"):(sw?"Msaidizi wa makazi · Majaribio":"Rental assistant · Preview")}</p></div>
-        <button type="button" onClick={()=>setOpen(false)} aria-label={sw?"Funga chat":"Close chat"} className="rounded-lg p-2 hover:bg-teal-800">✕</button>
+        <button type="button" onClick={()=>setOpen(false)} aria-label={sw?"Funga chat":"Close chat"} className="rounded-lg p-2 hover:bg-teal-800"><X size={21}/></button>
       </header>
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2">
-        <label className="flex items-center gap-2 text-xs text-slate-600">{sw?"Lugha":"Language"} <select disabled={busy} value={lang} onChange={e=>setLang(e.target.value==="en"?"en":"sw")} className="rounded-md border bg-white p-1 text-slate-900"><option value="sw">Kiswahili</option><option value="en">English</option></select></label>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b px-3 py-1.5">
+        <label className="flex items-center gap-1 text-xs text-slate-600">{sw?"Lugha":"Language"} <select disabled={busy} value={lang} onChange={e=>setLang(e.target.value==="en"?"en":"sw")} className="rounded-md border bg-white p-1 text-slate-900"><option value="sw">Kiswahili</option><option value="en">English</option></select></label>
+        {!handoff && <span className="text-[11px] font-medium text-slate-600">{sw?"Yaliyobaki: ":"Remaining: "}{remaining}</span>}
         <button type="button" disabled={busy||handoff} onClick={()=>{setTurns([]);setMessage("");setError(false);setShowActions(true);setSemanticOptIn(false)}} className="text-xs text-teal-800 underline disabled:opacity-50">{sw?"Anza upya":"Reset chat"}</button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3" ref={logRef}>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50/40 px-3 py-3" ref={logRef}>
         <div aria-live="polite" role="log" className="space-y-3">
-          {turns.length===0 && <p className="rounded-xl rounded-tl-sm bg-teal-50 p-3">{sw?"Habari! Karibu DirectRent. Unatafuta makazi au una nyumba ya kupangisha? Nipo hapa kukuelekeza.":"Hello! Welcome to DirectRent. Looking for a home or listing a property? I'm here to help."}</p>}
-          {turns.map((t,i)=><div key={i} className="space-y-2"><p className="ml-8 break-words rounded-xl rounded-tr-sm bg-teal-800 p-3 text-white">{t.q}</p><p className="mr-4 break-words rounded-xl rounded-tl-sm bg-teal-50 p-3 leading-relaxed">{t.a}</p></div>)}
+          {turns.length===0 && <p className="rounded-xl rounded-tl-sm bg-teal-50 p-3 text-[15px] leading-relaxed">{sw?"Habari! Karibu DirectRent. Unatafuta makazi au una nyumba ya kupangisha? Nipo hapa kukuelekeza.":"Hello! Welcome to DirectRent. Looking for a home or listing a property? I'm here to help."}</p>}
+          {turns.map((t,i)=><div key={i} className="space-y-2"><p className="ml-8 whitespace-pre-wrap break-words rounded-xl rounded-tr-sm bg-teal-800 p-3 text-[15px] leading-relaxed text-white">{t.q}</p><p ref={i===turns.length-1?latestAnswerRef:undefined} className="mr-2 whitespace-pre-wrap break-words rounded-xl rounded-tl-sm bg-teal-50 p-3 text-[15px] leading-relaxed">{t.a}</p></div>)}
+          {handoff && <div role="status" className="rounded-lg border border-teal-200 bg-white p-2.5 text-xs leading-relaxed text-teal-900"><strong className="block text-sm">{sw?"Mazungumzo yamekamilika":"Chat complete"}</strong>{handoffText} {sw?"Kwa msaada zaidi, wasiliana nasi hapa chini.":"For further help, contact support below."}</div>}
         </div>
+        {!handoff && <>
+          {mode==="public" && !session.current && <div className="mt-3"><DirectRentTurnstile key={challengeCycle} sitekey={sitekey} sw={sw} onToken={setChallenge}/></div>}
+          <button type="button" aria-expanded={showActions} onClick={()=>setShowActions(v=>!v)} className="mt-3 rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-medium text-teal-800">{sw?"Maswali ya haraka":"Quick questions"} {showActions?"−":"+"}</button>
+          {showActions && !needsChallenge && <div className="mt-2 grid grid-cols-2 gap-1.5">
+            {QUICK_ACTIONS[lang].map(question => <button key={question} type="button" disabled={busy||remaining<=0||needsChallenge} onClick={()=>{setMessage(question);void send(question)}} className="rounded-lg border border-teal-200 bg-white px-2 py-2 text-left text-xs text-teal-900 hover:bg-teal-50 disabled:opacity-50">{question}</button>)}
+          </div>}
+        </>}
         {busy && <p className="mt-3 text-xs text-teal-800" role="status">{sw?"Inasubiri jibu...":"Waiting for reply..."}</p>}
         {error && <p className="mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-800" role="status">{sw?"Huduma haipatikani kwa sasa. Jaribu tena au wasiliana nasi.":"Service unavailable. Try again or contact us."}</p>}
       </div>
-      <div className="max-h-[65%] shrink-0 overflow-y-auto border-t bg-white p-3">
-        {handoff ? <div role="status" className="mb-3 rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs leading-relaxed text-teal-900"><strong className="block text-sm">{sw?"Mazungumzo ya AI yamekamilika":"AI chat complete"}</strong>{handoffText} {sw?"Kwa msaada zaidi, wasiliana na mtoa huduma wa DirectRent.":"Please contact DirectRent customer support for further help."}</div> : <>
-        {mode==="public" && !session.current && <DirectRentTurnstile key={challengeCycle} sitekey={sitekey} sw={sw} onToken={setChallenge}/>}
-        <p className="mb-2 text-xs text-slate-600">{sw?`Maswali yaliyobaki: ${remaining}`:`Questions remaining: ${remaining}`}</p>
-        <button type="button" aria-expanded={showActions} onClick={()=>setShowActions(v=>!v)} className="mb-2 text-xs font-medium text-teal-800">{sw?"Maswali ya haraka":"Quick questions"} {showActions?"−":"+"}</button>
-        {showActions && !needsChallenge && <div className="mb-3 grid max-h-28 grid-cols-2 gap-1.5 overflow-y-auto">
-          {QUICK_ACTIONS[lang].map(question => <button key={question} type="button" disabled={busy||remaining<=0||needsChallenge} onClick={()=>{setMessage(question);void send(question)}} className="rounded-lg border border-teal-200 px-2 py-1.5 text-left text-xs text-teal-900 hover:bg-teal-50 disabled:opacity-50">{question}</button>)}
-        </div>}
-        {semanticEnabled && <label className="mb-2 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-[11px] leading-snug text-slate-700"><input type="checkbox" className="mt-0.5 shrink-0 accent-teal-700" checked={semanticOptIn} disabled={busy} onChange={e=>setSemanticOptIn(e.target.checked)}/><span>{sw?"Naruhusu swali lisiloeleweka, baada ya uchujaji, kuchakatwa na OpenAI kwa uelewa zaidi. Ni hiari; usiweke taarifa binafsi.":"Allow an unclear question, after screening, to be processed by OpenAI for better understanding. Optional; do not include personal details."} <a className="underline" href="/privacy" target="_blank" rel="noopener noreferrer">{sw?"Faragha":"Privacy"}</a></span></label>}
-        <form onSubmit={submit} className="flex gap-2"><input aria-label={sw?"Swali":"Question"} className="min-w-0 flex-1 rounded-lg border border-slate-300 p-2 focus:border-teal-700 focus:outline-none" disabled={busy||needsChallenge} value={message} maxLength={1000} onChange={e=>setMessage(e.target.value)} placeholder={sw?"Uliza kuhusu DirectRent...":"Ask about DirectRent..."}/><button disabled={busy||!message.trim()||remaining<=0||needsChallenge} className="rounded-lg bg-teal-800 px-3 font-medium text-white disabled:opacity-50">{sw?"Tuma":"Send"}</button></form>
+      <div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain border-t bg-white px-2.5 py-2">
+        {!handoff && <>
+          {semanticEnabled && <label className="mb-2 flex items-start gap-2 text-[11px] leading-snug text-slate-700"><input type="checkbox" className="mt-0.5 shrink-0 accent-teal-700" checked={semanticOptIn} disabled={busy} onChange={e=>setSemanticOptIn(e.target.checked)}/><span>{sw?"Naruhusu swali lisiloeleweka, baada ya uchujaji, litumwe OpenAI kwa uelewa zaidi (hiari).":"Allow screened, unclear questions to be sent to OpenAI for better understanding (optional)."} <a className="underline" href="/privacy" target="_blank" rel="noopener noreferrer">{sw?"Faragha":"Privacy"}</a></span></label>}
+          <form onSubmit={submit} className="flex gap-2"><input aria-label={sw?"Swali":"Question"} className="min-w-0 flex-1 rounded-lg border border-slate-300 p-2 text-base focus:border-teal-700 focus:outline-none" disabled={busy||needsChallenge} value={message} maxLength={1000} onChange={e=>setMessage(e.target.value)} placeholder={sw?"Uliza kuhusu DirectRent...":"Ask about DirectRent..."}/><button disabled={busy||!message.trim()||remaining<=0||needsChallenge} className="rounded-lg bg-teal-800 px-3 font-medium text-white disabled:opacity-50">{sw?"Tuma":"Send"}</button></form>
+          <p className="my-1.5 text-[11px] leading-snug text-slate-600">{sw?"Usitume taarifa binafsi, OTP au nywila.":"Do not send personal data, OTPs or passwords."} {mode==="public"?(semanticEnabled?(sw?"OpenAI hutumiwa kwa ridhaa tu.":"OpenAI is used only with consent."):(sw?"Majibu ni taarifa za umma.":"Replies use public information.")):(sw?"Ni majaribio.":"Preview only.")}</p>
         </>}
-        <p className="my-2 text-[11px] leading-snug text-slate-600">{mode==="public"?(semanticEnabled?(sw?"Usitume taarifa binafsi, OTP au nywila. Majibu yanatoka kwenye taarifa za umma. OpenAI hutumiwa tu kwa ridhaa yako na huduma ikiwa imewashwa.":"Do not send personal data, OTPs or passwords. Replies use public information. OpenAI is used only with your consent and when the service is enabled."):(sw?"Usitume taarifa binafsi, OTP au nywila. Majibu yanatoka kwenye taarifa za umma; maandishi yako hayatumiwi kwa modeli.":"Do not send personal data, OTPs or passwords. Replies use public information; your text is not sent to the model.")):(sw?"Usitume taarifa binafsi, OTP au nywila. Majibu ni ya majaribio.":"Do not send personal data, OTPs or passwords. Preview replies only.")}</p>
-        <div className="mb-2 grid grid-cols-2 gap-2">
-          <a href={SUPPORT_LINK} className="grid place-items-center rounded-lg border border-teal-700 px-2 py-2 text-center text-xs font-medium text-teal-900 hover:bg-teal-50">{sw?"Wasiliana na mtoa huduma":"Contact customer support"}</a>
-          <a href={CHANNEL_LINK} target="_blank" rel="noopener noreferrer" onClick={()=>trackClick("channel_click")} className="grid place-items-center rounded-lg border border-green-700 bg-green-50 px-2 py-2 text-center text-xs font-medium text-green-900 hover:bg-green-100">{sw?"Jiunge WhatsApp Channel":"Join WhatsApp Channel"}</a>
+        <div className="grid grid-cols-3 gap-1.5">
+          <a href={SUPPORT_LINK} aria-label={sw?"Wasiliana na mtoa huduma":"Contact customer support"} className="grid min-h-[40px] place-items-center rounded-lg border border-teal-700 px-1.5 py-1.5 text-center text-xs font-medium text-teal-900 hover:bg-teal-50">{sw?"Msaada":"Support"}</a>
+          <a href={CHANNEL_LINK} target="_blank" rel="noopener noreferrer" aria-label={sw?"Jiunge WhatsApp Channel":"Join WhatsApp Channel"} onClick={()=>trackClick("channel_click")} className="grid min-h-[40px] place-items-center rounded-lg border border-green-700 bg-green-50 px-1.5 py-1.5 text-center text-xs font-medium text-green-900 hover:bg-green-100">WhatsApp Channel</a>
+          <a onClick={()=>trackClick("download_click")} href="https://downloads.directrent.app/directrent-latest.apk" aria-label={sw?"Pakua DirectRent kwa Android":"Download DirectRent for Android"} className="grid min-h-[40px] place-items-center rounded-lg bg-teal-800 px-1.5 py-1.5 text-center text-xs font-medium text-white hover:bg-teal-900">{sw?"Pakua app":"Download app"}</a>
         </div>
-        <a onClick={()=>trackClick("download_click")} href="https://downloads.directrent.app/directrent-latest.apk" className="block rounded-lg bg-teal-800 px-3 py-2 text-center font-medium text-white hover:bg-teal-900">{sw?"Pakua DirectRent (Android)":"Download DirectRent (Android)"}</a>
       </div>
-    </section>}
-    <button type="button" aria-expanded={open} aria-label={sw?(open?"Funga DirectRent AI":"Fungua DirectRent AI"):(open?"Close DirectRent AI":"Open DirectRent AI")} onClick={toggle} className={`ml-auto flex items-center gap-2.5 rounded-full border border-teal-700 bg-teal-900 p-1.5 pr-4 text-left text-white shadow-lg shadow-teal-900/20 transition-colors hover:bg-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700 ${open?"":styles.floatingLauncher}`}>
+    </section> : <button type="button" aria-expanded={false} aria-label={sw?"Fungua DirectRent AI":"Open DirectRent AI"} onClick={toggle} className={"ml-auto flex items-center gap-2.5 rounded-full border border-teal-700 bg-teal-900 p-1.5 pr-4 text-left text-white shadow-lg shadow-teal-900/20 transition-colors hover:bg-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700 "+styles.floatingLauncher}>
       <span aria-hidden="true" className="relative grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-br from-teal-200 via-cyan-100 to-white text-teal-900">
-        {open?<X size={22} strokeWidth={2}/>:<><Bot size={26} strokeWidth={1.9}/><Sparkles size={12} strokeWidth={2.4} className="absolute -right-0.5 -top-0.5 rounded-full bg-teal-900 p-px text-cyan-200"/></>}
+        <Bot size={26} strokeWidth={1.9}/><Sparkles size={12} className="absolute -right-0.5 -top-0.5 rounded-full bg-teal-900 p-px text-cyan-200"/>
       </span>
-      <span className="leading-tight">
-        <span className="block text-sm font-semibold">DirectRent AI</span>
-        <span className="block text-[11px] text-teal-100">{open?(sw?"Funga mazungumzo":"Close chat"):(sw?"Uliza swali":"Ask a question")}</span>
-      </span>
-      {!open && <ChevronUp aria-hidden="true" size={15} className="ml-0.5 text-teal-200"/>}
-    </button>
+      <span className="leading-tight"><span className="block text-sm font-semibold">DirectRent AI</span><span className="block text-[11px] text-teal-100">{sw?"Uliza swali":"Ask a question"}</span></span>
+      <ChevronUp aria-hidden="true" size={15} className="ml-0.5 text-teal-200"/>
+    </button>}
   </aside>;
 }
