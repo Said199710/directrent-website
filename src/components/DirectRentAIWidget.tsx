@@ -1,12 +1,53 @@
 "use client";
 import { useState, useRef, useEffect, type FormEvent } from "react";
-import { Bot, Sparkles, ChevronUp, X } from "lucide-react";
+import { Bot, Sparkles, ChevronUp, X, ExternalLink } from "lucide-react";
 import styles from "./DirectRentAIWidget.module.css";
 import DirectRentTurnstile from "./DirectRentTurnstile";
 
 const PREVIEW_URL = "http://127.0.0.1:8090";
 const CHANNEL_LINK = "https://whatsapp.com/channel/0029VbDFLXZFnSz3pRA9ay2x";
 const SUPPORT_LINK = "mailto:support@directrent.app";
+const DOWNLOAD_LINK = "https://downloads.directrent.app/directrent-latest.apk";
+
+type AnswerLink = {
+  aliases: string[];
+  href: string;
+  sw: string;
+  en: string;
+  event?: "download_click" | "channel_click";
+};
+type AnswerPart = { kind: "text"; text: string } | { kind: "link"; link: AnswerLink };
+
+// Never turn arbitrary provider text, user input, or lookalike URLs into
+// navigable links. Only canonical, approved destinations can be activated.
+const ANSWER_LINKS: AnswerLink[] = [
+  { aliases: [DOWNLOAD_LINK], href: DOWNLOAD_LINK, sw: "Pakua DirectRent kwa Android", en: "Download DirectRent for Android", event: "download_click" },
+  { aliases: ["https://directrent.app", "https://directrent.app/", "https://www.directrent.app", "https://www.directrent.app/"], href: "https://directrent.app", sw: "Tembelea tovuti rasmi ya DirectRent", en: "Visit the official DirectRent website" },
+  { aliases: [CHANNEL_LINK], href: CHANNEL_LINK, sw: "Jiunge na WhatsApp Channel", en: "Join our WhatsApp Channel", event: "channel_click" },
+  { aliases: [SUPPORT_LINK, "support@directrent.app"], href: SUPPORT_LINK, sw: "Wasiliana na huduma kwa wateja", en: "Contact customer support" },
+];
+
+function splitAnswerLinks(answer: string): AnswerPart[] {
+  const parts: AnswerPart[] = [];
+  let buffer = "";
+  function flushText() {
+    if (buffer.trim()) parts.push({ kind: "text", text: buffer.trim() });
+    buffer = "";
+  }
+  for (const token of answer.split(/(\s+)/u)) {
+    const candidate = token.replace(/^[("'“‘]+/u, "").replace(/[.,!?;:)"'”’]+$/u, "");
+    const link = ANSWER_LINKS.find(item => item.aliases.includes(candidate));
+    if (!link) {
+      buffer += token;
+      continue;
+    }
+    flushText();
+    parts.push({ kind: "link", link });
+  }
+  flushText();
+  return parts;
+}
+
 const MAX_QUESTIONS = 3;
 const QUICK_ACTIONS = {
   sw: ["Natafuta nyumba", "Nataka kupangisha", "Nataka kupakua app", "Usalama wa DirectRent", "Gharama za huduma", "Msaada kwa wateja"],
@@ -46,7 +87,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
   const [handoffReason, setHandoffReason] = useState("");
   const [showActions, setShowActions] = useState(true);
   const logRef = useRef<HTMLDivElement>(null);
-  const latestAnswerRef = useRef<HTMLParagraphElement>(null);
+  const latestAnswerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const log = logRef.current;
     if (!open || !log) return;
@@ -168,7 +209,16 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50/40 px-3 py-3" ref={logRef}>
         <div aria-live="polite" role="log" className="space-y-3">
           {turns.length===0 && <p className="rounded-xl rounded-tl-sm bg-teal-50 p-3 text-[15px] leading-relaxed">{sw?"Habari! Karibu DirectRent. Unatafuta makazi au una nyumba ya kupangisha? Nipo hapa kukuelekeza.":"Hello! Welcome to DirectRent. Looking for a home or listing a property? I'm here to help."}</p>}
-          {turns.map((t,i)=><div key={i} className="space-y-2"><p className="ml-8 whitespace-pre-wrap break-words rounded-xl rounded-tr-sm bg-teal-800 p-3 text-[15px] leading-relaxed text-white">{t.q}</p><p ref={i===turns.length-1?latestAnswerRef:undefined} className="mr-2 whitespace-pre-wrap break-words rounded-xl rounded-tl-sm bg-teal-50 p-3 text-[15px] leading-relaxed">{t.a}</p></div>)}
+          {turns.map((t,i)=><div key={i} className="space-y-2">
+            <p className="ml-8 whitespace-pre-wrap break-words rounded-xl rounded-tr-sm bg-teal-800 p-3 text-[15px] leading-relaxed text-white">{t.q}</p>
+            <div ref={i===turns.length-1?latestAnswerRef:undefined} className="mr-2 space-y-1.5 break-words rounded-xl rounded-tl-sm bg-teal-50 p-3 text-[15px] leading-relaxed">
+              {splitAnswerLinks(t.a).map((part,j)=>part.kind === "text"
+                ? <p key={j} className="whitespace-pre-wrap">{part.text}</p>
+                : <a key={j} href={part.link.href} target={part.link.href.startsWith("mailto:")?undefined:"_blank"} rel="noopener noreferrer" onClick={()=>{if(part.link.event) trackClick(part.link.event)}} className="flex min-h-[32px] w-fit max-w-full items-center gap-1.5 rounded-md text-sm font-medium text-teal-800 underline decoration-teal-500 underline-offset-2 hover:text-teal-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700">
+                  <span>{sw?part.link.sw:part.link.en}</span><ExternalLink aria-hidden="true" className="shrink-0" size={14}/>
+                </a>)}
+            </div>
+          </div>)}
           {handoff && <div role="status" className="rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-sm leading-relaxed text-teal-900"><strong className="mb-1 block text-sm">{handoffCopy.title}</strong>{handoffCopy.body}</div>}
         </div>
         {!handoff && <>
@@ -190,7 +240,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
         <div className="grid grid-cols-3 gap-1.5">
           <a href={SUPPORT_LINK} aria-label={sw?"Wasiliana na mtoa huduma":"Contact customer support"} className="grid min-h-[40px] place-items-center rounded-lg border border-teal-700 px-1.5 py-1.5 text-center text-xs font-medium text-teal-900 hover:bg-teal-50">{sw?"Msaada":"Support"}</a>
           <a href={CHANNEL_LINK} target="_blank" rel="noopener noreferrer" aria-label={sw?"Jiunge WhatsApp Channel":"Join WhatsApp Channel"} onClick={()=>trackClick("channel_click")} className="grid min-h-[40px] place-items-center rounded-lg border border-green-700 bg-green-50 px-1.5 py-1.5 text-center text-xs font-medium text-green-900 hover:bg-green-100">WhatsApp Channel</a>
-          <a onClick={()=>trackClick("download_click")} href="https://downloads.directrent.app/directrent-latest.apk" aria-label={sw?"Pakua DirectRent kwa Android":"Download DirectRent for Android"} className="grid min-h-[40px] place-items-center rounded-lg bg-teal-800 px-1.5 py-1.5 text-center text-xs font-medium text-white hover:bg-teal-900">{sw?"Pakua app":"Download app"}</a>
+          <a onClick={()=>trackClick("download_click")} href={DOWNLOAD_LINK} aria-label={sw?"Pakua DirectRent kwa Android":"Download DirectRent for Android"} className="grid min-h-[40px] place-items-center rounded-lg bg-teal-800 px-1.5 py-1.5 text-center text-xs font-medium text-white hover:bg-teal-900">{sw?"Pakua app":"Download app"}</a>
         </div>
       </div>
     </section> : <button type="button" aria-expanded={false} aria-label={sw?"Fungua DirectRent AI":"Open DirectRent AI"} onClick={toggle} className={"ml-auto flex items-center gap-2.5 rounded-full border border-teal-700 bg-teal-900 p-1.5 pr-4 text-left text-white shadow-lg shadow-teal-900/20 transition-colors hover:bg-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-teal-700 "+styles.floatingLauncher}>
