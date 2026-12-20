@@ -81,6 +81,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const pending = useRef(false);
+  const resetContext = useRef(false);
   const session = useRef<string | null>(null);
   const [remaining, setRemaining] = useState(MAX_QUESTIONS);
   const [handoff, setHandoff] = useState(false);
@@ -109,7 +110,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
   }, [open, turns, busy, showActions]);
   const sw = lang === "sw";
   const needsChallenge = mode === "public" && !session.current && !challenge;
-  async function send(question: string) {
+  async function send(question: string, quickAction = false) {
     const q = question.trim();
     if (!q || q.length > 1000 || handoff || remaining <= 0 || pending.current || needsChallenge) return;
     pending.current = true;
@@ -136,7 +137,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
       }
       const response = await fetch(endpoint + route + "/chat", {
         method: "POST", headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({session_id:session.current, message:q, language:lang, ...(semanticEnabled && semanticOptIn ? {semantic_opt_in:true} : {})}),
+        body: JSON.stringify({session_id:session.current, message:q, language:lang, ...(semanticEnabled && semanticOptIn ? {contextual_opt_in:true} : {}), ...(mode === "public" && quickAction ? {quick_action:true} : {}), ...(mode === "public" && resetContext.current ? {reset_context:true} : {})}),
         credentials:"omit", redirect:"error", signal:AbortSignal.timeout(18000)
       });
       if (response.status === 429) {
@@ -145,6 +146,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
       if (!response.ok) throw new Error("Assistant unavailable");
       const data = await response.json();
       if (data.mode !== expectedMode || typeof data.answer !== "string" || data.answer.length > 2000 || typeof data.handoff !== "boolean" || !Number.isInteger(data.remaining) || data.remaining < 0 || data.remaining > MAX_QUESTIONS || (data.remaining === 0) !== data.handoff) throw new Error("Invalid response");
+      resetContext.current = false;
       setRemaining(data.remaining);
       setHandoff(data.handoff);
       setHandoffReason(typeof data.reason === "string" ? data.reason : "");
@@ -210,7 +212,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b px-3 py-1.5">
         <label className="flex items-center gap-1 text-xs text-slate-600">{sw?"Lugha":"Language"} <select disabled={busy} value={lang} onChange={e=>setLang(e.target.value==="en"?"en":"sw")} className="rounded-md border bg-white p-1 text-slate-900"><option value="sw">Kiswahili</option><option value="en">English</option></select></label>
         {!handoff && <span className="text-[11px] font-medium text-slate-600">{sw?"Yaliyobaki: ":"Remaining: "}{remaining}</span>}
-        <button type="button" disabled={busy||handoff} onClick={()=>{setTurns([]);setMessage("");setError(false);setShowActions(true);setSemanticOptIn(false)}} className="text-xs text-teal-800 underline disabled:opacity-50">{sw?"Anza upya":"Reset chat"}</button>
+        <button type="button" disabled={busy||handoff} onClick={()=>{setTurns([]);setMessage("");setError(false);setShowActions(true);setSemanticOptIn(false);resetContext.current=true}} className="text-xs text-teal-800 underline disabled:opacity-50">{sw?"Anza upya":"Reset chat"}</button>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50/40 px-3 py-3" ref={logRef}>
         <div aria-live="polite" role="log" className="space-y-3">
@@ -236,7 +238,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
             <div id="directrent-ai-quick-questions" hidden={!showActions}>
               {needsChallenge && <p role="status" className="mt-2 text-xs text-teal-800">{sw?"Kamilisha uthibitishaji wa usalama hapo juu ili kuuliza swali.":"Complete the security check above to ask a question."}</p>}
               <div className="mt-2 grid grid-cols-2 gap-1.5">
-                {QUICK_ACTIONS[lang].map(question => <button key={question} type="button" disabled={busy||remaining<=0||needsChallenge} onClick={()=>{setMessage(question);void send(question)}} className="min-h-[44px] rounded-lg border border-teal-200 bg-white px-2 py-2 text-left text-xs text-teal-900 hover:bg-teal-50 disabled:opacity-50">{question}</button>)}
+                {QUICK_ACTIONS[lang].map(question => <button key={question} type="button" disabled={busy||remaining<=0||needsChallenge} onClick={()=>{setMessage(question);void send(question, true)}} className="min-h-[44px] rounded-lg border border-teal-200 bg-white px-2 py-2 text-left text-xs text-teal-900 hover:bg-teal-50 disabled:opacity-50">{question}</button>)}
               </div>
             </div>
           </div>
@@ -248,10 +250,10 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
         {!handoff && <>
           {semanticEnabled && <div className="mb-2 rounded-lg border border-teal-200 bg-teal-50/60 px-2 py-1.5">
             <label className="flex cursor-pointer items-start gap-2">
-              <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-teal-700" checked={semanticOptIn} disabled={busy} onChange={e=>setSemanticOptIn(e.target.checked)}/>
+              <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-teal-700" checked={semanticOptIn} disabled={busy} onChange={e=>{setSemanticOptIn(e.target.checked);if (!e.target.checked) resetContext.current=true;}}/>
               <span className="min-w-0">
-                <strong className="block text-xs font-semibold text-teal-900">{sw?"Boresha uelewa wa maswali yako (hiari)":"Improve understanding of your questions (optional)"}</strong>
-                <span className="block text-[11px] leading-snug text-slate-700">{sw?"Kwa swali la maneno yako, weka tiki kuruhusu swali lisiloeleweka litumwe OpenAI baada ya uchujaji. Bila tiki, majibu ya kawaida yanaendelea.":"For questions in your own words, tick to allow screened, unclear questions to be sent to OpenAI. Without it, standard replies still work."}</span>
+                <strong className="block text-xs font-semibold text-teal-900">{sw?"Ruhusu AI kuelewa mazungumzo yako (hiari)":"Allow AI to understand your conversation (optional)"}</strong>
+                <span className="block text-[11px] leading-snug text-slate-700">{sw?"Weka tiki upate majibu yanayoelewa swali lako na mazungumzo yaliyotangulia. Maswali yaliyokaguliwa na muktadha mfupi hutumwa OpenAI; bila tiki, unapata mwongozo wa kawaida.":"Tick for answers that understand your question and recent conversation. Screened questions and brief context are sent to OpenAI; without consent, standard guidance remains available."}</span>
               </span>
             </label>
             <a className="ml-6 text-[11px] text-teal-800 underline" href="/privacy" target="_blank" rel="noopener noreferrer">{sw?"Faragha":"Privacy"}</a>
