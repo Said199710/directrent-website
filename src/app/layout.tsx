@@ -61,7 +61,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Footer />
-        {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_PREVIEW === "true" && <DirectRentAIWidget />}
+        {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_INTEGRATION === "true"
+          ? <DirectRentAIWidget mode="local" />
+          : process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_PREVIEW === "true"
+          ? <DirectRentAIWidget />
+          : process.env.NEXT_PUBLIC_AI_PUBLIC_ENABLED === "true" && process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY &&
+            !/^[123]x0{10,}/.test(process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY)
+          ? <DirectRentAIWidget mode="public" sitekey={process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY} />
+          : null}
       </body>
     </html>
   );
