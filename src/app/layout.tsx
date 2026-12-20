@@ -68,7 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           ? <DirectRentAIWidget />
           : process.env.NEXT_PUBLIC_AI_PUBLIC_ENABLED === "true" && process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY &&
             !/^[123]x0{10,}/.test(process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY)
-          ? <DirectRentPublicAIWidget sitekey={process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY} pilotOnly={process.env.NEXT_PUBLIC_AI_PILOT_ONLY === "true"} />
+          ? <DirectRentPublicAIWidget sitekey={process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY} pilotOnly={process.env.NEXT_PUBLIC_AI_PILOT_ONLY !== "false"} />
           : null}
       </body>
     </html>
