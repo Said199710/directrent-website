@@ -125,12 +125,27 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
       credentials: "omit", redirect: "error", keepalive: true,
     }).catch(() => {});
   }
-  const handoffText = handoffReason === "limit"
-    ? (sw?"Umefikia kikomo cha maswali matatu.":"You have reached the three-question limit.")
-    : handoffReason === "privacy" ? (sw?"Kwa usalama, mazungumzo yamesimamishwa.":"For your safety, the conversation has ended.")
-    : ["pricing","support","unknown","scope"].includes(handoffReason) ? (sw?"Swali hili linahitaji msaada wa mtoa huduma.":"This question needs customer support.")
-    : handoffReason === "rate" ? (sw?"Huduma ina shughuli nyingi kwa sasa.":"The assistant is busy right now.")
-    : (sw?"Asante kwa kuzungumza nasi!":"Thanks for chatting with us!");
+  const handoffCopy = handoffReason === "limit"
+    ? {
+      title: sw ? "Safari yako na DirectRent inaendelea! 🏡" : "Your DirectRent journey continues! 🏡",
+      body: sw ? "Asante kwa kuzungumza nasi! Tumefikia kikomo cha maswali matatu kwa kipindi hiki. Pakua app kutafuta au kutangaza nyumba, jiunge na WhatsApp Channel kwa taarifa mpya, au wasiliana na timu yetu kwa msaada. Karibu tena! 💚" : "Thanks for chatting with us! We've reached the three-question limit for this session. Download the app to find or list a home, join our WhatsApp Channel for updates, or contact our team for help. You're always welcome! 💚",
+    }
+    : handoffReason === "privacy" ? {
+      title: sw ? "Usalama wako ni muhimu kwetu 🛡️" : "Your safety matters to us 🛡️",
+      body: sw ? "Kwa usalama wako, hatuwezi kuendelea na swali hili hapa. Tafadhali usishiriki taarifa binafsi, OTP au nywila. Timu yetu ipo tayari kukuelekeza kupitia Msaada. Karibu pia kutumia app na Channel yetu rasmi." : "For your safety, we can't continue with this question here. Please don't share personal data, OTPs or passwords. Our team is happy to guide you via Support. You're also welcome to explore our app and official Channel.",
+    }
+    : ["pricing","support","unknown","scope"].includes(handoffReason) ? {
+      title: sw ? "Tupo hapa kwa ajili yako! 🤝" : "We're here for you! 🤝",
+      body: sw ? "Asante kwa swali lako! Timu yetu iko tayari kukuelekeza zaidi kupitia Msaada hapa chini. Unaweza pia kupakua DirectRent au kujiunga na WhatsApp Channel kupata taarifa za huduma zetu. Karibu sana! 💚" : "Thanks for your question! Our team is happy to help you further via Support below. You can also download DirectRent or join our WhatsApp Channel for service updates. We're glad you're here! 💚",
+    }
+    : handoffReason === "rate" ? {
+      title: sw ? "Asante kwa subira yako! 💚" : "Thank you for your patience! 💚",
+      body: sw ? "Huduma ya mazungumzo ina shughuli nyingi kwa sasa. Wakati huu, karibu kupakua app, kujiunga na WhatsApp Channel au kuwasiliana na timu yetu kwa msaada." : "Our chat service is busy right now. In the meantime, you're welcome to download the app, join our WhatsApp Channel or contact our team for help.",
+    }
+    : {
+      title: sw ? "Asante kwa kuwa nasi! 🏡" : "Thank you for being here! 🏡",
+      body: sw ? "Tunafurahi kuwa sehemu ya safari yako ya makazi. Pakua DirectRent au jiunge na WhatsApp Channel kwa taarifa mpya. Timu yetu ipo tayari kukusaidia. Karibu tena! 💚" : "We're glad to be part of your housing journey. Download DirectRent or join our WhatsApp Channel for updates. Our team is happy to help. You're always welcome! 💚",
+    };
   function toggle() {
     if (!open && isMock) track("widget_open");
     setOpen(!open);
@@ -154,7 +169,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
         <div aria-live="polite" role="log" className="space-y-3">
           {turns.length===0 && <p className="rounded-xl rounded-tl-sm bg-teal-50 p-3 text-[15px] leading-relaxed">{sw?"Habari! Karibu DirectRent. Unatafuta makazi au una nyumba ya kupangisha? Nipo hapa kukuelekeza.":"Hello! Welcome to DirectRent. Looking for a home or listing a property? I'm here to help."}</p>}
           {turns.map((t,i)=><div key={i} className="space-y-2"><p className="ml-8 whitespace-pre-wrap break-words rounded-xl rounded-tr-sm bg-teal-800 p-3 text-[15px] leading-relaxed text-white">{t.q}</p><p ref={i===turns.length-1?latestAnswerRef:undefined} className="mr-2 whitespace-pre-wrap break-words rounded-xl rounded-tl-sm bg-teal-50 p-3 text-[15px] leading-relaxed">{t.a}</p></div>)}
-          {handoff && <div role="status" className="rounded-lg border border-teal-200 bg-white p-2.5 text-xs leading-relaxed text-teal-900"><strong className="block text-sm">{sw?"Mazungumzo yamekamilika":"Chat complete"}</strong>{handoffText} {sw?"Kwa msaada zaidi, wasiliana nasi hapa chini.":"For further help, contact support below."}</div>}
+          {handoff && <div role="status" className="rounded-lg border border-teal-200 bg-teal-50/70 p-3 text-sm leading-relaxed text-teal-900"><strong className="mb-1 block text-sm">{handoffCopy.title}</strong>{handoffCopy.body}</div>}
         </div>
         {!handoff && <>
           {mode==="public" && !session.current && <div className="mt-3"><DirectRentTurnstile key={challengeCycle} sitekey={sitekey} sw={sw} onToken={setChallenge}/></div>}
