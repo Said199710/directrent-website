@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import Footer from "@/components/Footer";
+import DirectRentAIWidget from "@/components/DirectRentAIWidget";
+import DirectRentPublicAIWidget from "@/components/DirectRentPublicAIWidget";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://directrent.app"),
@@ -60,6 +62,14 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Footer />
+        {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_INTEGRATION === "true"
+          ? <DirectRentAIWidget mode="local" />
+          : process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_PREVIEW === "true"
+          ? <DirectRentAIWidget />
+          : process.env.NEXT_PUBLIC_AI_PUBLIC_ENABLED === "true" && process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY &&
+            !/^[123]x0{10,}/.test(process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY)
+          ? <DirectRentPublicAIWidget sitekey={process.env.NEXT_PUBLIC_AI_TURNSTILE_SITEKEY} pilotOnly={process.env.NEXT_PUBLIC_AI_PILOT_ONLY !== "false"} />
+          : null}
       </body>
     </html>
   );
