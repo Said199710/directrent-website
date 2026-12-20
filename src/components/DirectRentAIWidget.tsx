@@ -50,8 +50,8 @@ function splitAnswerLinks(answer: string): AnswerPart[] {
 
 const MAX_QUESTIONS = 3;
 const QUICK_ACTIONS = {
-  sw: ["Natafuta nyumba", "Nataka kupangisha", "Nataka kupakua app", "Usalama wa DirectRent", "Gharama za huduma", "Msaada kwa wateja"],
-  en: ["Find a home", "List my property", "Download the app", "DirectRent safety", "How much are the fees?", "Customer support"],
+  sw: ["Natafuta nyumba", "Nataka kupangisha", "Nataka kupakua app", "Jinsi ya kuomba ziara", "Jinsi ya kutumia ramani", "Usalama wa DirectRent", "Gharama za huduma", "Msaada kwa wateja"],
+  en: ["Find a home", "List my property", "Download the app", "How to request a viewing", "How to use maps", "DirectRent safety", "How much are the fees?", "Customer support"],
 } as const;
 
 // Best-effort preview telemetry. Never sends messages, identifiers or credentials.
@@ -85,14 +85,20 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
   const [remaining, setRemaining] = useState(MAX_QUESTIONS);
   const [handoff, setHandoff] = useState(false);
   const [handoffReason, setHandoffReason] = useState("");
-  const [showActions, setShowActions] = useState(true);
+  const [showActions, setShowActions] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
+  const quickActionsRef = useRef<HTMLDivElement>(null);
   const latestAnswerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const log = logRef.current;
     if (!open || !log) return;
-    if (busy || (showActions && turns.length > 0)) {
+    if (busy) {
       log.scrollTop = log.scrollHeight;
+    } else if (showActions && quickActionsRef.current) {
+      // Expand the menu into the visible transcript on small screens, without
+      // moving the background page or shrinking the conversation area.
+      const offset = quickActionsRef.current.getBoundingClientRect().top - log.getBoundingClientRect().top;
+      log.scrollTop += offset - 12;
     } else if (latestAnswerRef.current) {
       // Start at the latest reply, not its tail. Long answers remain scrollable.
       const offset = latestAnswerRef.current.getBoundingClientRect().top - log.getBoundingClientRect().top;
@@ -223,19 +229,35 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
         </div>
         {!handoff && <>
           {mode==="public" && !session.current && <div className="mt-3"><DirectRentTurnstile key={challengeCycle} sitekey={sitekey} sw={sw} onToken={setChallenge}/></div>}
-          <button type="button" aria-expanded={showActions} onClick={()=>setShowActions(v=>!v)} className="mt-3 rounded-lg border border-teal-200 bg-white px-2.5 py-1.5 text-xs font-medium text-teal-800">{sw?"Maswali ya haraka":"Quick questions"} {showActions?"−":"+"}</button>
-          {showActions && !needsChallenge && <div className="mt-2 grid grid-cols-2 gap-1.5">
-            {QUICK_ACTIONS[lang].map(question => <button key={question} type="button" disabled={busy||remaining<=0||needsChallenge} onClick={()=>{setMessage(question);void send(question)}} className="rounded-lg border border-teal-200 bg-white px-2 py-2 text-left text-xs text-teal-900 hover:bg-teal-50 disabled:opacity-50">{question}</button>)}
-          </div>}
+          <div ref={quickActionsRef} className="mt-3">
+            <button type="button" aria-expanded={showActions} aria-controls="directrent-ai-quick-questions" onClick={()=>setShowActions(v=>!v)} className="flex min-h-[40px] w-full items-center justify-between rounded-lg border border-teal-200 bg-white px-3 py-2 text-left text-sm font-medium text-teal-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700">
+              {sw?"Maswali ya haraka":"Quick questions"} <span aria-hidden="true">{showActions?"−":"+"}</span>
+            </button>
+            <div id="directrent-ai-quick-questions" hidden={!showActions}>
+              {needsChallenge && <p role="status" className="mt-2 text-xs text-teal-800">{sw?"Kamilisha uthibitishaji wa usalama hapo juu ili kuuliza swali.":"Complete the security check above to ask a question."}</p>}
+              <div className="mt-2 grid grid-cols-2 gap-1.5">
+                {QUICK_ACTIONS[lang].map(question => <button key={question} type="button" disabled={busy||remaining<=0||needsChallenge} onClick={()=>{setMessage(question);void send(question)}} className="min-h-[44px] rounded-lg border border-teal-200 bg-white px-2 py-2 text-left text-xs text-teal-900 hover:bg-teal-50 disabled:opacity-50">{question}</button>)}
+              </div>
+            </div>
+          </div>
         </>}
         {busy && <p className="mt-3 text-xs text-teal-800" role="status">{sw?"Inasubiri jibu...":"Waiting for reply..."}</p>}
         {error && <p className="mt-3 rounded-lg bg-red-50 p-2 text-xs text-red-800" role="status">{sw?"Huduma haipatikani kwa sasa. Jaribu tena au wasiliana nasi.":"Service unavailable. Try again or contact us."}</p>}
       </div>
       <div className="max-h-[45%] shrink-0 overflow-y-auto overscroll-contain border-t bg-white px-2.5 py-2">
         {!handoff && <>
-          {semanticEnabled && <label className="mb-2 flex items-start gap-2 text-[11px] leading-snug text-slate-700"><input type="checkbox" className="mt-0.5 shrink-0 accent-teal-700" checked={semanticOptIn} disabled={busy} onChange={e=>setSemanticOptIn(e.target.checked)}/><span>{sw?"Naruhusu swali lisiloeleweka, baada ya uchujaji, litumwe OpenAI kwa uelewa zaidi (hiari).":"Allow screened, unclear questions to be sent to OpenAI for better understanding (optional)."} <a className="underline" href="/privacy" target="_blank" rel="noopener noreferrer">{sw?"Faragha":"Privacy"}</a></span></label>}
+          {semanticEnabled && <div className="mb-2 rounded-lg border border-teal-200 bg-teal-50/60 px-2 py-1.5">
+            <label className="flex cursor-pointer items-start gap-2">
+              <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-teal-700" checked={semanticOptIn} disabled={busy} onChange={e=>setSemanticOptIn(e.target.checked)}/>
+              <span className="min-w-0">
+                <strong className="block text-xs font-semibold text-teal-900">{sw?"Boresha uelewa wa maswali yako (hiari)":"Improve understanding of your questions (optional)"}</strong>
+                <span className="block text-[11px] leading-snug text-slate-700">{sw?"Kwa swali la maneno yako, weka tiki kuruhusu swali lisiloeleweka litumwe OpenAI baada ya uchujaji. Bila tiki, majibu ya kawaida yanaendelea.":"For questions in your own words, tick to allow screened, unclear questions to be sent to OpenAI. Without it, standard replies still work."}</span>
+              </span>
+            </label>
+            <a className="ml-6 text-[11px] text-teal-800 underline" href="/privacy" target="_blank" rel="noopener noreferrer">{sw?"Faragha":"Privacy"}</a>
+          </div>}
           <form onSubmit={submit} className="flex gap-2"><input aria-label={sw?"Swali":"Question"} className="min-w-0 flex-1 rounded-lg border border-slate-300 p-2 text-base focus:border-teal-700 focus:outline-none" disabled={busy||needsChallenge} value={message} maxLength={1000} onChange={e=>setMessage(e.target.value)} placeholder={sw?"Uliza kuhusu DirectRent...":"Ask about DirectRent..."}/><button disabled={busy||!message.trim()||remaining<=0||needsChallenge} className="rounded-lg bg-teal-800 px-3 font-medium text-white disabled:opacity-50">{sw?"Tuma":"Send"}</button></form>
-          <p className="my-1.5 text-[11px] leading-snug text-slate-600">{sw?"Usitume taarifa binafsi, OTP au nywila.":"Do not send personal data, OTPs or passwords."} {mode==="public"?(semanticEnabled?(sw?"OpenAI hutumiwa kwa ridhaa tu.":"OpenAI is used only with consent."):(sw?"Majibu ni taarifa za umma.":"Replies use public information.")):(sw?"Ni majaribio.":"Preview only.")}</p>
+          <p className="my-1.5 text-[11px] leading-snug text-slate-600">{sw?"Usitume taarifa binafsi, OTP au nywila.":"Do not send personal data, OTPs or passwords."} {mode==="public"?(sw?"Majibu yanatumia taarifa za umma.":"Replies use public information."):(sw?"Ni majaribio.":"Preview only.")}</p>
         </>}
         <div className="grid grid-cols-3 gap-1.5">
           <a href={SUPPORT_LINK} aria-label={sw?"Wasiliana na mtoa huduma":"Contact customer support"} className="grid min-h-[40px] place-items-center rounded-lg border border-teal-700 px-1.5 py-1.5 text-center text-xs font-medium text-teal-900 hover:bg-teal-50">{sw?"Msaada":"Support"}</a>
