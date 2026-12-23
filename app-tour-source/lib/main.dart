@@ -1,5 +1,9 @@
 import 'dart:async';
+
+import 'search_journey.dart';
+
 import 'package:flutter/material.dart';
+
 import 'shared/directrent_theme.dart';
 import 'shared/home_dashboard_layout.dart';
 import 'shared/directrent_branding.dart';
@@ -37,6 +41,14 @@ class _ShowcaseState extends State<Showcase> {
     'Hatua 2 — Chagua barua pepe au simu, kisha weka taarifa zako kwenye app halisi.',
     'Hatua 3 — Bonyeza Ingia. Akaunti yako ndiyo inayotambua upande wako.',
     'Hatua 4 — Umefika kwenye dashboard ya mpangaji au mwenye nyumba.',
+    'Hatua 5 — Mpangaji anafungua Tafuta nyumba na kuchagua eneo analotaka.',
+    'Hatua 6 — Anaona nyumba zinazolingana na eneo lake, bei na taarifa za uhakiki.',
+    'Hatua 7 — Anafungua nyumba: anaona bei, uhakiki, video na picha.',
+    'Hatua 8 — Anascroll kuona vipengele, ukadiriaji na maelezo ya nyumba.',
+    'Hatua 9 — Anaona masharti ya eneo kamili na malipo, kisha anachagua kuomba kutazama.',
+    'Hatua 10 — Anachagua tarehe na muda wa kutazama na kutuma ombi la mfano.',
+    'Hatua 11 — Baada ya kutuma, anabaki hapa. Anaamua mwenyewe kugusa alama ya jicho (Maombi).',
+    'Hatua 12 — Anaangalia status ya maombi yake: inasubiri au limekubaliwa. Hakuna ombi halisi.',
   ];
 
   @override
@@ -53,7 +65,7 @@ class _ShowcaseState extends State<Showcase> {
       if (!mounted) return;
       setState(() {
         step += 1;
-        if (step == 3) {
+        if (step == captions.length - 1) {
           playing = false;
           _tourTimer?.cancel();
         }
@@ -67,7 +79,7 @@ class _ShowcaseState extends State<Showcase> {
         playing = false;
         _tourTimer?.cancel();
       } else {
-        if (step == 3) step = 0;
+        if (step == captions.length - 1) step = 0;
         playing = true;
         _schedule();
       }
@@ -77,7 +89,7 @@ class _ShowcaseState extends State<Showcase> {
   void _skip() {
     _tourTimer?.cancel();
     setState(() {
-      step = 3;
+      step = captions.length - 1;
       playing = false;
     });
   }
@@ -141,7 +153,7 @@ class _ShowcaseState extends State<Showcase> {
                       ),
                       const SizedBox(height: 12),
                       const Text(
-                        'Explore the app with synthetic demo data. No account or payment is connected.',
+                        'Explore the proposed app UI with synthetic demo data. No account or payment is connected.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Color(0xFF425D5A),
@@ -173,25 +185,25 @@ class _ShowcaseState extends State<Showcase> {
                             icon: Icon(
                               playing
                                   ? Icons.pause
-                                  : step == 3
+                                  : step == captions.length - 1
                                   ? Icons.replay
                                   : Icons.play_arrow,
                             ),
                             label: Text(
                               playing
                                   ? 'Simamisha'
-                                  : step == 3
+                                  : step == captions.length - 1
                                   ? 'Rudia maelekezo'
                                   : 'Endelea',
                             ),
                           ),
-                          if (step < 3)
+                          if (step < captions.length - 1)
                             OutlinedButton(
                               onPressed: _skip,
-                              child: const Text('Angalia dashboard'),
+                              child: const Text('Ruka hadi mwisho'),
                             ),
                           Text(
-                            '${step + 1}/4',
+                            '${step + 1}/${captions.length}',
                             style: const TextStyle(fontWeight: FontWeight.bold),
                           ),
                         ],
@@ -304,7 +316,16 @@ class PhonePreview extends StatelessWidget {
                       ),
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 350),
-                        child: step == 3
+                        child: !landlord && step >= 4
+                            ? SearchJourney(
+                                key: ValueKey(
+                                  step >= 6 && step <= 10
+                                      ? 'detail-tour'
+                                      : 'search-$step',
+                                ),
+                                step: step,
+                              )
+                            : step >= 3
                             ? DemoDashboard(
                                 key: const ValueKey('dashboard'),
                                 landlord: landlord,
@@ -556,6 +577,7 @@ class _DemoDashboardState extends State<DemoDashboard> {
     Listing(
       title: 'Nyumba ya mfano',
       approximateLocation: 'Kigamboni, Dar es Salaam',
+      imageUrl: 'assets/demo/kigamboni.jpg',
       price: 250000,
       bedrooms: 2,
       bathrooms: 1,
@@ -563,6 +585,7 @@ class _DemoDashboardState extends State<DemoDashboard> {
     Listing(
       title: 'Makazi ya mfano',
       approximateLocation: 'Temeke, Dar es Salaam',
+      imageUrl: 'assets/demo/temeke.jpg',
       price: 180000,
       bedrooms: 1,
       bathrooms: 1,
@@ -571,7 +594,7 @@ class _DemoDashboardState extends State<DemoDashboard> {
   Widget homeCards() => TenantHomes(
     listings: homes,
     sw: true,
-    url: (_) => '',
+    url: (path) => path ?? '',
     onAll: () => select(1),
     onSelect: (item) => notice(item.title),
   );
