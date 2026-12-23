@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./homepage-redesign.css";
 import Footer from "@/components/Footer";
 import DirectRentAIWidget from "@/components/DirectRentAIWidget";
 import DirectRentPublicAIWidget from "@/components/DirectRentPublicAIWidget";
