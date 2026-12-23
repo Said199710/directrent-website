@@ -2,9 +2,11 @@
 
 import { usePathname } from "next/navigation";
 import TrackedLink from "@/components/TrackedLink";
+import HomepageFooter from "@/components/HomepageFooter";
 export default function Footer() {
   const pathname = usePathname();
   if (pathname === "/admin" || pathname?.startsWith("/admin/")) return null;
+  if (pathname === "/") return <HomepageFooter />;
 
   return (
     <footer className="bg-slate-950 px-6 py-14 text-white">

@@ -1,0 +1,17 @@
+name: directrent_website_preview
+description: Public-safe Flutter app showcase prototype.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+dependencies:
+  intl: ^0.20.2
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/branding/directrent-logo.png
