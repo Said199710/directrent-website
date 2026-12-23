@@ -1,4 +1,5 @@
 import 'package:directrent_website_preview/main.dart';
+import 'package:directrent_website_preview/search_journey.dart';
 import 'package:flutter/material.dart';
 import 'package:directrent_website_preview/features/landlord/screens/landlord_overview.dart';
 import 'package:directrent_website_preview/features/home/screens/tenant_overview.dart';
@@ -88,16 +89,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(TourLogin), findsNWidgets(2));
     expect(find.byType(TextField), findsNothing);
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('tenant@example.invalid'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Unaingizwa…'), findsNWidgets(2));
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(DemoDashboard), findsNWidgets(2));
+    for (int i = 1; i <= 11; i++) {
+      await tester.pump(Duration(milliseconds: i == 1 ? 4000 : 3200));
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(find.text('${i + 1}/12'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'desktop stage $i');
+      if (i == 1) expect(find.text('tenant@example.invalid'), findsOneWidget);
+      if (i == 2) expect(find.text('Unaingizwa…'), findsNWidgets(2));
+      if (i == 3) expect(find.byType(DemoDashboard), findsNWidgets(2));
+      if (i == 4) expect(find.text('Onyesha nyumba'), findsOneWidget);
+      if (i == 5) expect(find.text('Matokeo 1'), findsOneWidget);
+      if (i == 6) {
+        expect(find.text('Video ya nyumba'), findsOneWidget);
+        expect(find.text('Omba kutazama nyumba'), findsOneWidget);
+      }
+      if (i == 7) {
+        expect(find.text('Vipengele vya nyumba'), findsOneWidget);
+        expect(find.text('Uaminifu na ukadiriaji'), findsOneWidget);
+      }
+      if (i == 8) expect(find.text('Mahali ilipo'), findsOneWidget);
+      if (i == 9)
+        expect(find.byKey(const ValueKey('request-dialog')), findsOneWidget);
+      if (i == 10) {
+        expect(
+          find.byKey(const ValueKey('submitted-still-details')),
+          findsOneWidget,
+        );
+        expect(find.text('Maelezo ya nyumba'), findsOneWidget);
+        expect(find.byKey(const ValueKey('request-dialog')), findsNothing);
+      }
+      expect(find.byType(TextField), findsNothing);
+    }
+    expect(find.text('Inasubiri idhini ya mwenye nyumba'), findsOneWidget);
+    expect(find.text('LIMEKUBALIWA'), findsOneWidget);
     expect(find.text('Rudia maelekezo'), findsOneWidget);
+    expect(find.byType(DemoDashboard), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('mobile search scenes render without overflow and pause/replay', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const PreviewApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('tour-play')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 8));
+    expect(find.text('1/12'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tour-play')));
+    await tester.pumpAndSettle();
+    for (int i = 1; i <= 11; i++) {
+      await tester.pump(Duration(milliseconds: i == 1 ? 4000 : 3200));
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(find.text('${i + 1}/12'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: 'scene $i');
+    }
+    expect(find.text('Inasubiri idhini ya mwenye nyumba'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('tour-play')));
+    await tester.pumpAndSettle();
+    expect(find.text('1/12'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

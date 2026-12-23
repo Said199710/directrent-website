@@ -18,9 +18,9 @@ export default function TourFrame() {
     <section className="tour" id="app" aria-label="DirectRent app showcase">
       <div className="shell tour-shell">
         <div ref={anchor} className="tour-loader-anchor" />
-        {visible ? <iframe className="tour-frame" src="/app-tour-v1/index.html" title="DirectRent app tour with demo data" referrerPolicy="no-referrer" loading="lazy" /> : <div className="tour-frame tour-frame-placeholder"><p>Explore the DirectRent app</p><a href="/app-tour-v1/index.html">Open demo</a></div>}
-        <noscript><a href="/app-tour-v1/index.html">Open the DirectRent app tour</a></noscript>
-        <a className="tour-fallback" href="/app-tour-v1/index.html" target="_blank" rel="noopener noreferrer">Open the app tour separately</a>
+        {visible ? <iframe className="tour-frame" src="/app-tour-v2/index.html" title="DirectRent app tour with demo data" referrerPolicy="no-referrer" loading="lazy" /> : <div className="tour-frame tour-frame-placeholder"><p>Explore the DirectRent app</p><a href="/app-tour-v2/index.html">Open demo</a></div>}
+        <noscript><a href="/app-tour-v2/index.html">Open the DirectRent app tour</a></noscript>
+        <a className="tour-fallback" href="/app-tour-v2/index.html" target="_blank" rel="noopener noreferrer">Open the app tour separately</a>
       </div>
     </section>
   );
