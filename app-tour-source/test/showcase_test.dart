@@ -6,6 +6,65 @@ import 'package:directrent_website_preview/features/home/screens/tenant_overview
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets(
+    'compact desktop keeps readable copy left and both phones right',
+    (tester) async {
+      tester.view.physicalSize = const Size(1120, 534);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const PreviewApp());
+      await tester.pumpAndSettle();
+      final copy = tester.getRect(
+        find.byKey(const ValueKey('desktop-tour-copy')),
+      );
+      final phones = tester.getRect(
+        find.byKey(const ValueKey('desktop-tour-phones')),
+      );
+      final tenant = tester.getRect(find.byType(PhonePreview).at(0));
+      final landlord = tester.getRect(find.byType(PhonePreview).at(1));
+      expect(copy.right, lessThan(phones.left));
+      expect(tenant.right, lessThan(landlord.left));
+      expect(tenant.width, greaterThan(200));
+      expect(tenant.bottom, lessThanOrEqualTo(534));
+      expect(landlord.bottom, lessThanOrEqualTo(534));
+      expect(copy.bottom, lessThanOrEqualTo(534));
+      expect(tester.takeException(), isNull);
+      for (int i = 1; i <= 11; i++) {
+        await tester.pump(Duration(milliseconds: i == 1 ? 4000 : 3200));
+        await tester.pump(const Duration(milliseconds: 800));
+        expect(find.text('${i + 1}/12'), findsOneWidget);
+        expect(
+          tester.getRect(find.byType(PhonePreview).at(0)).bottom,
+          lessThanOrEqualTo(534),
+          reason: 'Tenant scene $i',
+        );
+        expect(
+          tester.getRect(find.byType(PhonePreview).at(1)).bottom,
+          lessThanOrEqualTo(534),
+          reason: 'Landlord scene $i',
+        );
+        expect(
+          tester
+              .getRect(find.byKey(const ValueKey('desktop-tour-copy')))
+              .bottom,
+          lessThanOrEqualTo(534),
+          reason: 'Copy scene $i',
+        );
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Desktop compact scene $i',
+        );
+      }
+      await tester.tap(find.byKey(const ValueKey('tour-play')));
+      await tester.pumpAndSettle();
+      expect(find.text('1/12'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('both demo roles render with original shared components', (
     tester,
   ) async {

@@ -28,26 +28,16 @@
 .dr-home-redesign .tour-frame-placeholder{display:grid;place-content:center;text-align:center;color:var(--muted)}
 .dr-home-redesign section[id]{scroll-margin-top:90px}
 
-/* Keep the full interactive Flutter desktop tour in one browser viewport.
-   The original mobile frame remains untouched. A separate full-size link
-   is always available for users who prefer a larger, scrollable view. */
-@media (min-width: 900px) {
-  .dr-home-redesign section.tour { padding: 8px 0; }
+/* Native responsive Flutter landscape composition. Do not scale text. */
+@media (min-width: 950px) {
+  .dr-home-redesign section.tour { padding: 8px 0; scroll-margin-top: 0; }
   .dr-home-redesign .tour-shell { padding: 0; }
-  .dr-home-redesign .tour-viewport {
-    position: relative;
-    height: calc(1190px * var(--tour-scale, .6));
-    overflow: hidden;
-  }
   .dr-home-redesign .tour-viewport .tour-frame {
-    width: 960px;
-    height: 1190px;
-    max-width: none;
-    position: absolute;
-    top: 0;
-    left: 50%;
-    transform: translateX(-50%) scale(var(--tour-scale, .6));
-    transform-origin: top center;
+    width: 100%;
+    height: max(460px, calc(100svh - 64px));
   }
   .dr-home-redesign .tour-fallback { padding: 4px 0 6px; }
+}
+@media (min-width: 900px) and (max-width: 949px) {
+  .dr-home-redesign .tour-frame { height: 1980px; }
 }
