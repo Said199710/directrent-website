@@ -100,6 +100,196 @@ class _ShowcaseState extends State<Showcase> {
     super.dispose();
   }
 
+  // Desktop uses available horizontal space instead of scaling the entire
+  // original vertical presentation. The same phone widgets and timer remain.
+  Widget _desktopShowcase(BoxConstraints box) {
+    const horizontal = 24.0;
+    const vertical = 12.0;
+    const separation = 24.0;
+    const phoneGap = 18.0;
+    final contentWidth = box.maxWidth.clamp(900.0, 1200.0).toDouble();
+    final compact = box.maxHeight < 650;
+    final copyWidth = compact
+        ? (contentWidth * .39).clamp(320.0, 440.0).toDouble()
+        : (contentWidth * .34).clamp(290.0, 390.0).toDouble();
+    final widthLimit =
+        (contentWidth - 2 * horizontal - copyWidth - separation - phoneGap) / 2;
+    // The phone's aspect ratio is unchanged, with room for labels and padding.
+    final heightLimit = 14 + (box.maxHeight - 116) * 360 / 740;
+    final phoneWidth = (widthLimit < heightLimit ? widthLimit : heightLimit)
+        .clamp(160.0, 390.0)
+        .toDouble();
+    return SingleChildScrollView(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 1200, minHeight: box.maxHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: horizontal,
+              vertical: vertical,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                SizedBox(
+                  key: const ValueKey('desktop-tour-copy'),
+                  width: copyWidth,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Image.asset(
+                            DirectRentBranding.logoAsset,
+                            width: 42,
+                            height: 42,
+                          ),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'DirectRent',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: compact ? 10 : 20),
+                      Text(
+                        'Rental technology that works for both sides.',
+                        style: TextStyle(
+                          fontSize: compact ? 28 : 38,
+                          fontWeight: FontWeight.w800,
+                          color: const Color(0xFF142C2B),
+                          height: 1.13,
+                        ),
+                      ),
+                      SizedBox(height: compact ? 8 : 12),
+                      const Text(
+                        'Explore the proposed app UI with synthetic demo data. No account or payment is connected.',
+                        style: TextStyle(
+                          color: Color(0xFF425D5A),
+                          fontSize: 15,
+                          height: 1.28,
+                        ),
+                      ),
+                      SizedBox(height: compact ? 10 : 20),
+                      Container(
+                        padding: EdgeInsets.all(compact ? 10 : 14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE4EDEA),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (!compact)
+                              const Text(
+                                'DEMO TOUR',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: .6,
+                                  color: Color(0xFF425D5A),
+                                ),
+                              ),
+                            if (!compact) const SizedBox(height: 8),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                captions[step],
+                                style: const TextStyle(
+                                  color: Color(0xFF142C2B),
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.28,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SizedBox(height: compact ? 8 : 12),
+                      Wrap(
+                        alignment: WrapAlignment.start,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            key: const ValueKey('tour-play'),
+                            onPressed: _toggleTour,
+                            icon: Icon(
+                              playing
+                                  ? Icons.pause
+                                  : step == captions.length - 1
+                                  ? Icons.replay
+                                  : Icons.play_arrow,
+                            ),
+                            label: Text(
+                              playing
+                                  ? 'Simamisha'
+                                  : step == captions.length - 1
+                                  ? 'Rudia maelekezo'
+                                  : 'Endelea',
+                            ),
+                          ),
+                          if (step < captions.length - 1)
+                            OutlinedButton(
+                              onPressed: _skip,
+                              child: const Text('Ruka hadi mwisho'),
+                            ),
+                          Text(
+                            '${step + 1}/${captions.length}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: compact ? 8 : 16),
+                      const Text(
+                        'DESIGN PREVIEW • sample data only',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Color(0xFF526B68),
+                          letterSpacing: 1.1,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: separation),
+                Expanded(
+                  child: Row(
+                    key: const ValueKey('desktop-tour-phones'),
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PhonePreview(
+                        width: phoneWidth,
+                        compactLabels: phoneWidth < 280,
+                        landlord: false,
+                        step: step,
+                      ),
+                      const SizedBox(width: phoneGap),
+                      PhonePreview(
+                        width: phoneWidth,
+                        compactLabels: phoneWidth < 280,
+                        landlord: true,
+                        step: step,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: const Color(0xFFF1F7F5),
@@ -107,9 +297,8 @@ class _ShowcaseState extends State<Showcase> {
       child: LayoutBuilder(
         builder: (context, box) {
           final wide = box.maxWidth >= 900;
-          final w = wide
-              ? 390.0
-              : (box.maxWidth - 32).clamp(260.0, 390.0).toDouble();
+          if (wide) return _desktopShowcase(box);
+          final w = (box.maxWidth - 32).clamp(260.0, 390.0).toDouble();
           return SingleChildScrollView(
             child: Center(
               child: ConstrainedBox(
@@ -253,33 +442,69 @@ class PhonePreview extends StatelessWidget {
   const PhonePreview({
     super.key,
     required this.width,
+    this.compactLabels = false,
     required this.landlord,
     required this.step,
   });
   final int step;
   final double width;
   final bool landlord;
+  final bool compactLabels;
   @override
   Widget build(BuildContext context) => SizedBox(
     width: width,
     child: Column(
       children: [
-        Text(
-          landlord ? 'For landlords' : 'For tenants',
-          style: const TextStyle(
-            fontSize: 19,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF142C2B),
+        if (compactLabels)
+          SizedBox(
+            height: 55,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  landlord ? 'For landlords' : 'For tenants',
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF142C2B),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  landlord
+                      ? 'Manage your rental business'
+                      : 'Find and manage your home',
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.15,
+                    color: Color(0xFF425D5A),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          Text(
+            landlord ? 'For landlords' : 'For tenants',
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF142C2B),
+            ),
           ),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          landlord
-              ? 'Manage your rental business'
-              : 'Find and manage your home',
-          style: const TextStyle(color: Color(0xFF425D5A)),
-        ),
-        const SizedBox(height: 14),
+          const SizedBox(height: 5),
+          Text(
+            landlord
+                ? 'Manage your rental business'
+                : 'Find and manage your home',
+            style: const TextStyle(color: Color(0xFF425D5A)),
+          ),
+        ],
+        SizedBox(height: compactLabels ? 7 : 14),
         Container(
           height: (width - 14) * 740 / 360 + 14,
           padding: const EdgeInsets.all(7),
