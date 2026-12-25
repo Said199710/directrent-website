@@ -1,8 +1,12 @@
+export const MEDIA_ADMIN_STAGING_API='https://directrent-backend-staging.onrender.com';
+const mediaAdminBranches=new Set(['security/media-video-admin-review-20261225','security/media-admin-preview-ready-20261225']);
+export const isMediaAdminPreviewBranch=branch=>mediaAdminBranches.has(branch);
 const productionHosts = new Set(["directrent.app", "www.directrent.app", "admin.directrent.app", "api.directrent.app", "directrent.pages.dev"]);
 
 export function resolvePublicApi(environment = process.env) {
   const branch = environment.CF_PAGES_BRANCH || "";
   if (branch === "main") return "https://api.directrent.app";
+  if(isMediaAdminPreviewBranch(branch)&&environment.STAGING_PUBLIC_API_URL!==MEDIA_ADMIN_STAGING_API)throw new Error("Media admin preview blocked: exact isolated staging API required.");
   const staging = Boolean(branch) || environment.DIRECTRENT_REQUIRE_STAGING_API === "1";
   if (!staging) return environment.PUBLIC_API_URL || environment.NEXT_PUBLIC_API_URL || "https://api.directrent.app";
   const value = environment.STAGING_PUBLIC_API_URL;

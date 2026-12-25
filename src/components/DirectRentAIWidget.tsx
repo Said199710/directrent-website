@@ -4,7 +4,12 @@ import { Bot, Sparkles, ChevronUp, X, ExternalLink } from "lucide-react";
 import styles from "./DirectRentAIWidget.module.css";
 import DirectRentTurnstile from "./DirectRentTurnstile";
 
-const PREVIEW_URL = "http://127.0.0.1:8090";
+// Dedicated media admin previews never bundle active assistant endpoints or
+// send assistant events. Production behavior is unchanged when the flag is false.
+const MEDIA_ADMIN_PREVIEW=process.env.NEXT_PUBLIC_MEDIA_ADMIN_PREVIEW==="true";
+const PREVIEW_URL = MEDIA_ADMIN_PREVIEW ? "" : "http://127.0.0.1:8090";
+const LOCAL_URL = MEDIA_ADMIN_PREVIEW ? "" : "http://127.0.0.1:8091";
+const PUBLIC_URL = MEDIA_ADMIN_PREVIEW ? "" : "https://ai.directrent.app";
 const CHANNEL_LINK = "https://whatsapp.com/channel/0029VbDFLXZFnSz3pRA9ay2x";
 const SUPPORT_LINK = "mailto:support@directrent.app";
 const DOWNLOAD_LINK = "https://downloads.directrent.app/directrent-latest.apk";
@@ -56,6 +61,7 @@ const QUICK_ACTIONS = {
 
 // Best-effort preview telemetry. Never sends messages, identifiers or credentials.
 function track(event: "widget_open" | "download_click") {
+  if(MEDIA_ADMIN_PREVIEW)return;
   void fetch(PREVIEW_URL + "/preview/events", {
     method: "POST", headers: {"Content-Type":"application/json"},
     body: JSON.stringify({event}), credentials: "omit", redirect: "error",
@@ -67,7 +73,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
   mode?: "mock" | "local" | "public"; sitekey?: string;
 }) {
   const isMock = mode === "mock";
-  const endpoint = isMock ? PREVIEW_URL : mode === "local" ? "http://127.0.0.1:8091" : "https://ai.directrent.app";
+  const endpoint = isMock ? PREVIEW_URL : mode === "local" ? LOCAL_URL : PUBLIC_URL;
   const route = isMock ? "/preview" : "/assistant";
   const expectedMode = isMock ? "mock" : "public";
   const semanticEnabled = mode === "public" && process.env.NEXT_PUBLIC_AI_SEMANTIC_ENABLED === "true";
@@ -111,6 +117,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
   const sw = lang === "sw";
   const needsChallenge = mode === "public" && !session.current && !challenge;
   async function send(question: string, quickAction = false) {
+    if(MEDIA_ADMIN_PREVIEW)return;
     const q = question.trim();
     if (!q || q.length > 1000 || handoff || remaining <= 0 || pending.current || needsChallenge) return;
     pending.current = true;
@@ -166,6 +173,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
     void send(message);
   }
   function trackClick(event: "download_click" | "channel_click") {
+    if(MEDIA_ADMIN_PREVIEW)return;
     if (isMock) { if (event === "download_click") track("download_click"); return; }
     if (!session.current) return;
     void fetch(endpoint + "/assistant/event", {
@@ -199,6 +207,7 @@ export default function DirectRentAIWidget({ mode = "mock", sitekey = "" }: {
     if (!open && isMock) track("widget_open");
     setOpen(!open);
   }
+  if(MEDIA_ADMIN_PREVIEW)return null;
   return <aside className="fixed bottom-2 right-2 z-50 max-w-[calc(100vw_-_1rem)] text-sm sm:bottom-5 sm:right-5">
     {open ? <section aria-label={sw?"Msaidizi wa DirectRent":"DirectRent assistant"} className="flex h-[min(740px,calc(100dvh_-_1rem))] w-[420px] max-w-full flex-col overflow-hidden rounded-2xl border border-teal-100 bg-white text-slate-900 shadow-2xl sm:h-[min(740px,calc(100dvh_-_2.5rem))]">
       <header className="flex shrink-0 items-center gap-3 bg-teal-900 px-3 py-2 text-white">

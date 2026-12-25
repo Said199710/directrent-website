@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { cp, mkdir, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, appendFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { resolvePublicApi } from "./public-preview-environment.mjs";
+import { resolvePublicApi, isMediaAdminPreviewBranch } from "./public-preview-environment.mjs";
 
 export function needsAdapterBridge(phase, environment = process.env) {
   return phase === "phase-production-build" && environment.CF_PAGES === "1"
@@ -34,5 +34,6 @@ export async function buildPublicPreview() {
   await rm(resolve(root, "out"), { recursive: true, force: true });
   await mkdir(resolve(root, "out"), { recursive: true });
   await cp(source, resolve(root, "out"), { recursive: true });
+  if(isMediaAdminPreviewBranch(process.env.CF_PAGES_BRANCH))await appendFile(resolve(root,"out/_headers"),"\n# Isolated media admin preview only\n/admin\n  Cache-Control: no-store\n  X-Robots-Tag: noindex, nofollow\n/admin/*\n  Cache-Control: no-store\n  X-Robots-Tag: noindex, nofollow\n");
   console.log("[public-preview] Cloudflare SSR artifact published to out; shared Pages build settings unchanged.");
 }

@@ -1,3 +1,4 @@
+import {adminEnvironment} from './media-moderation-policy';
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 export function getAdminToken() {
@@ -22,6 +23,7 @@ export function isAccessDenial(error:unknown){
 }
 
 export async function adminApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if(typeof window!=="undefined"&&adminEnvironment(API_URL,window.location.origin)==='blocked')throw new AdminApiError('Admin environment mismatch. Sign-in and private requests are blocked.',403);
   const token = getAdminToken();
   const response = await fetch(`${API_URL}${path}`, {
     ...init,

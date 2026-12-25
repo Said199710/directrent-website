@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MEDIA_STAGING_API,mediaModerationAllowed,parseMediaQueue,parseMediaQueueResponse,canReleaseMedia,makeReleaseForm,parseRelease,parseAdvisory,parseDecision,emptyChecks,canCommitDecision,makeDecisionForm} from '../src/lib/media-moderation-policy.ts';
+import {adminEnvironment,MEDIA_STAGING_API,mediaModerationAllowed,parseMediaQueue,parseMediaQueueResponse,canReleaseMedia,makeReleaseForm,parseRelease,parseAdvisory,parseDecision,emptyChecks,canCommitDecision,makeDecisionForm} from '../src/lib/media-moderation-policy.ts';
 const row={id:1,listing_id:7,media_type:'image',status:'pending',reason:'pending',published:false};
 const checks={property_related:'pass',safe_content:'pass',no_external_contact:'pass'};
 const advisory={id:1,status:'pending',advisory:true,publication_enabled:false,classification_available:true,...checks};
@@ -60,4 +60,13 @@ test('release response is bound to approved review ID and publication; public UR
   assert.throws(()=>parseRelease({id:2,status:'approved',published:true},1));
   assert.throws(()=>parseRelease({id:1,status:'approved',published:false},1));
   assert.throws(()=>parseRelease({id:1,status:'pending',published:true},1));
+});
+
+test('Admin credential requests cannot cross staging/production origins',()=>{
+  assert.equal(adminEnvironment(MEDIA_STAGING_API,'https://security-media-admin-preview.directrent.pages.dev'),'staging');
+  assert.equal(adminEnvironment(MEDIA_STAGING_API,'http://127.0.0.1:3189'),'staging');
+  for(const origin of ['https://directrent.app','https://admin.directrent.app','https://directrent.pages.dev','https://evil.test','http://feature.directrent.pages.dev','https://feature.directrent.pages.dev:8080'])assert.equal(adminEnvironment(MEDIA_STAGING_API,origin),'blocked');
+  for(const api of ['https://api.directrent.app','https://other-stage.example.test',undefined])assert.equal(adminEnvironment(api,'https://feature.directrent.pages.dev'),'blocked');
+  assert.equal(adminEnvironment('https://api.directrent.app','https://admin.directrent.app'),'normal');
+  assert.equal(adminEnvironment(MEDIA_STAGING_API,undefined),'blocked');
 });

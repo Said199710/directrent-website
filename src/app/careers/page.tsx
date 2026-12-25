@@ -24,9 +24,9 @@ export default function CareersPage() {
             <li>Kamilisha uhakiki wa utambulisho kwenye app. Usitume nyaraka kwa barua pepe au WhatsApp.</li>
             <li>Ukichaguliwa, soma mafunzo na ujibu maswali matano. Fuatilia uamuzi wa mwisho kwenye portal.</li>
           </ol>
-          <a href="https://api.directrent.app/credentials/uwakala" className="mt-6 inline-flex rounded-full bg-blue-600 px-7 py-3 font-bold text-white hover:bg-blue-700">
+          {process.env.NEXT_PUBLIC_MEDIA_ADMIN_PREVIEW==="true"?<p className="mt-6 rounded-lg bg-amber-500/10 p-3 text-sm text-amber-100">Staging preview: production agent applications are unavailable here.</p>:<a href="https://api.directrent.app/credentials/uwakala" className="mt-6 inline-flex rounded-full bg-blue-600 px-7 py-3 font-bold text-white hover:bg-blue-700">
             Omba uwakala
-          </a>
+          </a>}
           <p className="mt-4 text-sm text-slate-300">Huna akaunti? Pakua DirectRent na ujisajili kwenye app kwanza. Usitoe fedha, PIN au OTP kwa mtu yeyote.</p>
         </article>
         <a

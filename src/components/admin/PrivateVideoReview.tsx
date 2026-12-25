@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {getVideoReview,requestVideoReview,loadVerifiedTrack,recordVideoReview} from '@/lib/media-moderation-api';
 import {ContinuousPlayback,parseVideoReview,segmentKey,type VideoReview,type Segment,type Artifact,type Dimension,type Verdict} from '@/lib/video-review-policy';
 import type {ReviewItem} from '@/lib/media-moderation-policy';
@@ -11,6 +11,7 @@ const sec=(ms:number)=>(ms/1000).toFixed(ms%1000?2:0)+'s';
 
 type PlaybackSession={element:HTMLMediaElement;phase:'preparing'|'playing'|'done';tracker:ContinuousPlayback;frame:number;callback:number|null;observedFrame:boolean;context:AudioContext|null;source:MediaElementAudioSourceNode|null;cleanup:()=>void};
 export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem;setParentBusy:(value:boolean)=>void}){
+  const controlId=useId();
   const [plan,setPlan]=useState<VideoReview|null>(null);
   const [synthetic,setSynthetic]=useState(false);
   const [selectedKey,setSelectedKey]=useState<string|null>(null);
@@ -30,7 +31,9 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
   const mounted=useRef(false);
   const selected=plan?.segments.find(s=>segmentKey(s)===selectedKey);
   const artifact=selected&&plan?.artifacts.find(a=>a.track_id===selected.track_id);
-  const recorded=!!selected&&!!plan?.attestations.some(a=>segmentKey(a)===segmentKey(selected));
+  const recordedClaim=selected&&plan?.attestations.find(a=>segmentKey(a)===segmentKey(selected));
+  const recorded=!!recordedClaim;
+  const claimCounts=plan?.attestations.reduce((tot,a)=>{for(const result of Object.values(a.verdicts)){if(result==='unknown')tot.unknown++;if(result==='fail')tot.fail++}return tot;},{unknown:0,fail:0});
   const canRecord=!!plan&&!!selected&&!recorded&&phase==='complete'&&confirm&&selected.dimensions.every(d=>['pass','fail','unknown'].includes(verdicts[d]||''))&&!busy;
   const clearPlayback=()=>{
     const s=active.current;active.current=null;
@@ -151,30 +154,33 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
     <button className={button+' mt-3'} disabled={!!busy||phase==='playing'} onClick={refresh}>{plan?'Refresh video review':'Load video review status'}</button>
     {plan&&<div className="mt-4 space-y-3">
       <p className="text-sm">Review state: <strong>{plan.state}</strong> · Original SHA-256: <span className="font-mono break-all">{plan.original_digest.slice(0,12)}…</span></p>
+      {plan.state==='queued'&&<p role="status" className="rounded-lg bg-slate-800 p-3 text-sm">Waiting for an isolated video worker. Refresh status to check whether the tracks are ready.</p>}
+      {plan.state==='leased'&&<p role="status" className="rounded-lg bg-slate-800 p-3 text-sm">The isolated worker is processing this video. Keep the media pending; refresh status after processing.</p>}
+      {plan.state==='failed'&&<p role="alert" className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-100">The worker could not prepare a complete verified track plan. Keep this video private; a staging operator must investigate before any retry.</p>}
       {plan.state==='not_requested'&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={synthetic} disabled={!!busy} onChange={e=>setSynthetic(e.target.checked)}/>I confirm this is synthetic test media, not customer footage.</label><button className={button} disabled={!synthetic||!!busy} onClick={request}>Request synthetic review</button></>}
       {plan.state==='ready'&&<>
         <div className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-100"><strong>Automated advice only — not clearance</strong><ul className="mt-2 space-y-1">{([
           ['contact_flag','Possible external contact'],['safety_flag','Possible unsafe content'],['relevance_flag','Possible unrelated property content']
         ] as const).map(([key,label])=><li key={key}>{label}: {plan.advisory?.[key]===true?'flagged for attention':'no flag reported / unknown'}</li>)}</ul><p className="mt-2">No flag does not mean the content passed. Providers may be unavailable or uncertain. Review all visual and audio intervals.</p></div>
-        <h3 className="font-semibold">Independent track segments</h3><p className="text-sm text-slate-400">{plan.attestations.length} / {plan.segments.length} advisory findings recorded. Each segment includes its full interval.</p>
+        <h3 className="font-semibold">Independent track segments</h3><p className="text-sm text-slate-400">{plan.attestations.length} / {plan.segments.length} segments have advisory findings. {claimCounts?.unknown||0} uncertain and {claimCounts?.fail||0} failed checks recorded. Each segment includes its full interval. All findings remain pending.</p>
         <ul className="space-y-2">{plan.segments.map(s=><li key={segmentKey(s)}><button className={button+' w-full text-left '+(selectedKey===segmentKey(s)?'bg-blue-500/20':'')} aria-pressed={selectedKey===segmentKey(s)} disabled={!!busy||phase==='playing'} onClick={()=>{clearPreview();setError('');setNotice('');setSelectedKey(segmentKey(s))}}>{s.kind==='video'?'Visual':'Audio'} track {s.track_id} • {sec(s.start_ms)}–{sec(s.end_ms)} {plan.attestations.some(a=>segmentKey(a)===segmentKey(s))?' • Findings recorded':''}</button></li>)}</ul>
       </>}
     </div>}
     {selected&&artifact&&<div className="mt-5 border-t border-white/10 pt-4 space-y-3">
       <h3 className="font-semibold">Review {selected.kind} track {selected.track_id}: {sec(selected.start_ms)}–{sec(selected.end_ms)}</h3>
-      {recorded?<p role="status">Advisory findings already recorded for this exact segment. Video remains pending.</p>:<>
+      {recorded?<div className="space-y-2"><p role="status">Advisory findings already recorded for this exact segment. Video remains pending.</p><ul className="space-y-1 text-sm">{selected.dimensions.map(d=><li key={d}>{dimensionLabels[d]}: <strong>{recordedClaim?.verdicts[d]==='unknown'?'Uncertain / needs further review':recordedClaim?.verdicts[d]==='fail'?'Fail reported':'Pass reported (advisory)'}</strong></li>)}</ul><p className="text-xs text-slate-400">No claim indicates approval or authorizes publication.</p></div>:<>
         <button className={button} disabled={!!busy||phase==='playing'} onClick={load}>Load verified private track</button>
         {preview&&<div className="rounded-lg bg-slate-950 p-3 space-y-3">
           {artifact.kind==='video'?<video key={preview.url} ref={e=>{media.current=e}} src={preview.url} onLoadedMetadata={metadata} onError={()=>{if(active.current)return;clearPreview();setError('Browser could not display verified track.')}} preload="metadata" playsInline className="max-h-[460px] w-full object-contain" aria-label="Private visual review track"/>:<audio key={preview.url} ref={e=>{media.current=e}} src={preview.url} onLoadedMetadata={metadata} onError={()=>{if(active.current)return;clearPreview();setError('Browser could not decode verified audio.')}} preload="metadata" aria-label="Private audio review track"/>}
           <p className="text-sm">Exact artifact SHA-256 verified: {artifact.digest.slice(0,12)}…</p>
           <p className="text-xs text-slate-400">{artifact.kind==='audio'?'Keep both audio channels and your device sound audible. ':'Watch the complete visual segment. '}Stay on this tab; seeking, dropped frames, muted or interrupted playback invalidates local progress.</p>
-          <progress value={progress} max={100} className="w-full" aria-label="Local playback progress"/>
+          <progress value={progress} max={100} className="w-full" aria-label="Local playback progress"/><p className="text-xs text-slate-400">Played {sec(Math.round((selected.end_ms-selected.start_ms)*progress/100))} of {sec(selected.end_ms-selected.start_ms)} in this interval.</p>
           <div className="flex gap-2 flex-wrap"><button className={button} disabled={!ready||!!busy||phase!=='idle'} onClick={()=>void play()}>Play full segment</button><button className={button} disabled={phase!=='playing'} onClick={()=>{clearPreview();setParentBusy(false);setError('Playback cancelled. Load the verified track and replay the entire segment.')}}>Cancel playback</button></div>
           {phase==='complete'&&<p role="status" className="text-emerald-200">Local continuous playback completed. Record your independent human findings.</p>}
         </div>}
         <fieldset disabled={phase!=='complete'||!!busy} className="space-y-3">
           <legend className="font-semibold">Human advisory findings</legend>
-          {selected.dimensions.map(d=><label key={d} className="flex flex-wrap items-center justify-between gap-2 text-sm">{dimensionLabels[d]}<select className="rounded-lg bg-slate-950 border border-white/20 p-2" value={verdicts[d]||''} onChange={e=>{setVerdicts(v=>({...v,[d]:e.target.value as Verdict}));setConfirm(false)}}><option value="">Not reviewed</option><option value="pass">Pass</option><option value="fail">Fail</option><option value="unknown">Uncertain / needs further review</option></select></label>)}
+          {selected.dimensions.map(d=><div key={d} className="flex flex-wrap items-center justify-between gap-2 text-sm"><label htmlFor={`${controlId}-${d}`}>{dimensionLabels[d]}</label><select id={`${controlId}-${d}`} aria-label={dimensionLabels[d]} className="rounded-lg bg-slate-950 border border-white/20 p-2" value={verdicts[d]||''} onChange={e=>{setVerdicts(v=>({...v,[d]:e.target.value as Verdict}));setConfirm(false)}}><option value="">Not reviewed</option><option value="pass">Pass</option><option value="fail">Fail</option><option value="unknown">Uncertain / needs further review</option></select></div>)}
           <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>I personally {artifact.kind==='audio'?'listened to every part of this audio track, including both channels if present':'watched the entire visual interval'}, and independently assessed the selected checks.</label>
           <button className={button} disabled={!canRecord} onClick={save}>Record advisory findings</button>
           <p className="text-xs text-slate-400">This creates a client claim only. It is not a trusted receipt, does not make approval eligible, and cannot publish video.</p>

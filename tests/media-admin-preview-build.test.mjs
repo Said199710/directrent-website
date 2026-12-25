@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {resolvePublicApi} from '../tools/public-preview-environment.mjs';
+import {checkedPreviewEnvironment,STAGING_API} from '../tools/build-media-admin-preview.mjs';
+const branch='security/media-admin-preview-ready-20261225';
+const env={CF_PAGES_BRANCH:branch,STAGING_PUBLIC_API_URL:STAGING_API};
+test('exact staging preview API and branch are mandatory, no production fallback',()=>{
+ const out=checkedPreviewEnvironment(env);assert.equal(out.CF_PAGES,'1');assert.equal(out.NEXT_PUBLIC_API_URL,STAGING_API);assert.equal(out.PUBLIC_API_URL,STAGING_API);assert.equal(out.CF_PAGES_BRANCH,branch);
+ for(const branch of [undefined,'main','master','production','security/other'])assert.throws(()=>checkedPreviewEnvironment({...env,CF_PAGES_BRANCH:branch}));
+ for(const api of [undefined,'https://api.directrent.app','http://localhost:8000',STAGING_API+'/anything',STAGING_API+'?anything=1','https://staging.example.test'])assert.throws(()=>checkedPreviewEnvironment({...env,STAGING_PUBLIC_API_URL:api}));
+ assert.throws(()=>checkedPreviewEnvironment({...env,DIRECTRENT_ADAPTER_INNER_BUILD:'1'}));
+});
+
+test('existing Cloudflare branch build resolves only the exact staging target and leaves main behavior unchanged',()=>{
+ assert.equal(resolvePublicApi(env),STAGING_API);
+ for(const api of [undefined,'https://api.directrent.app','https://another-stage.example.com'])assert.throws(()=>resolvePublicApi({...env,STAGING_PUBLIC_API_URL:api}));
+ assert.equal(resolvePublicApi({CF_PAGES_BRANCH:'main',STAGING_PUBLIC_API_URL:STAGING_API}),'https://api.directrent.app');
+});

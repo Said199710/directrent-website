@@ -5,6 +5,8 @@ import Footer from "@/components/Footer";
 import DirectRentAIWidget from "@/components/DirectRentAIWidget";
 import DirectRentPublicAIWidget from "@/components/DirectRentPublicAIWidget";
 
+const mediaAdminPreview=process.env.NEXT_PUBLIC_MEDIA_ADMIN_PREVIEW==="true";
+
 export const metadata: Metadata = {
   metadataBase: new URL("https://directrent.app"),
   title: {
@@ -47,8 +49,8 @@ export const metadata: Metadata = {
       "A verified digital rental marketplace connecting tenants directly with landlords in Tanzania.",
   },
   robots: {
-    index: true,
-    follow: true,
+    index: !mediaAdminPreview,
+    follow: !mediaAdminPreview,
   },
   icons: {
     icon: "/icons/directrent-app-icon.png",
@@ -63,7 +65,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Footer />
-        {process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_INTEGRATION === "true"
+        {mediaAdminPreview ? null : process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_INTEGRATION === "true"
           ? <DirectRentAIWidget mode="local" />
           : process.env.NODE_ENV === "development" && process.env.NEXT_PUBLIC_AI_PREVIEW === "true"
           ? <DirectRentAIWidget />

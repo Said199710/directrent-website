@@ -13,6 +13,21 @@ export function mediaModerationAllowed(api: string | undefined, origin: string |
     return host.endsWith('.directrent.pages.dev');
   } catch { return false; }
 }
+/** Guard credentials/session traffic on previews before any admin API request.
+ * Production origins remain on existing production behavior; an isolated Pages
+ * preview must never submit administrator credentials to a production API.
+ */
+export type AdminEnvironment='normal'|'staging'|'blocked';
+export function adminEnvironment(api:string|undefined,origin:string|undefined):AdminEnvironment {
+  if(!origin)return 'blocked';
+  const stageApi=api?.replace(/\/$/,'')===MEDIA_STAGING_API;
+  try {
+    const url=new URL(origin),host=url.hostname.toLowerCase();
+    const pagesPreview=host.endsWith('.directrent.pages.dev');
+    if(stageApi||pagesPreview)return mediaModerationAllowed(api,origin)?'staging':'blocked';
+    return 'normal';
+  } catch {return 'blocked'}
+}
 export const mediaChecks = [
   {key:'property_related',label:'Rental property relevance'},
   {key:'safe_content',label:'Safe and appropriate content'},
