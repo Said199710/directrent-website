@@ -9,7 +9,7 @@ export function isStagingMediaEnabled(): boolean {
 export function assertStagingMediaEnabled(){
   if(!isStagingMediaEnabled())throw new Error('Media moderation is available only in the isolated staging workspace.');
 }
-function reviewPath(id:number, action:'preview'|'classify'|'decision'|'release'){
+function reviewPath(id:number, action:'preview'|'classify'|'decision'|'release'|'video-review'){
   if(!Number.isSafeInteger(id)||id<=0)throw new Error('Invalid media review ID.');
   return '/listings/moderation/queue/'+id+'/'+action;
 }
@@ -19,7 +19,7 @@ async function secureFetch(path:string,init:RequestInit={}):Promise<Response>{
   if(!token)throw new Error('Sign in with Super Admin and MFA to review media.');
   const response=await fetch(MEDIA_STAGING_API+path,{
     ...init,
-    headers:{Authorization:'Bearer '+token,Accept:'application/json, image/jpeg, image/png, image/webp'},
+    headers:{...(init.body&&typeof init.body==='string'?{'Content-Type':'application/json'}:{}),Authorization:'Bearer '+token,Accept:'application/json, image/jpeg, image/png, image/webp, video/mp4, audio/wav'},
     credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'
   });
   if(!response.ok){
@@ -77,4 +77,36 @@ export async function releaseMedia(item:ReviewItem,publicationEnabled:boolean,bo
   if(publicationEnabled!==true||item.media_type!=='image'||item.status!=='approved'||item.published!==false)
     throw new Error('Release is unavailable.');
   return (await secureFetch(reviewPath(item.id,'release'),{method:'POST',body,signal})).json();
+}
+
+import {MAX_ARTIFACT_BYTES, type Artifact, type VideoReview, type Segment, type Dimension, type Verdict} from './video-review-policy';
+function videoPath(item:ReviewItem){
+  if(item.media_type!=='video'||item.status!=='pending'||item.published!==false)throw new Error('Only private pending videos may be reviewed.');
+  return reviewPath(item.id,'video-review');
+}
+export async function getVideoReview(item:ReviewItem,signal:AbortSignal):Promise<unknown>{return (await secureFetch(videoPath(item),{signal})).json()}
+export async function requestVideoReview(item:ReviewItem,expectedDigest:string,signal:AbortSignal):Promise<unknown>{
+  if(!/^[a-f0-9]{64}$/.test(expectedDigest))throw new Error('The original digest is invalid.');
+  const body=new FormData();body.set('expected_digest',expectedDigest);body.set('synthetic_confirmed','true');
+  return (await secureFetch(videoPath(item)+'/request',{method:'POST',body,signal})).json();
+}
+export async function loadVerifiedTrack(item:ReviewItem,artifact:Artifact,signal:AbortSignal):Promise<Blob>{
+  if(!/^\d{1,6}$/.test(artifact.track_id)||artifact.size_bytes>MAX_ARTIFACT_BYTES)throw new Error('Unsupported private track.');
+  const response=await secureFetch(videoPath(item)+'/artifacts/'+encodeURIComponent(artifact.track_id),{signal});
+  const mime=response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
+  const digest=response.headers.get('X-Media-Digest')?.trim().toLowerCase();
+  const sizeHeader=response.headers.get('content-length');
+  if(mime!==artifact.content_type||digest!==artifact.digest||!response.headers.get('cache-control')?.toLowerCase().split(',').some(v=>v.trim()==='no-store')||!response.body||!globalThis.crypto?.subtle||(sizeHeader!==null&&(!/^\d+$/.test(sizeHeader)||Number(sizeHeader)!==artifact.size_bytes))){await response.body?.cancel().catch(()=>{});throw new Error('Private track metadata or integrity could not be verified.');}
+  const reader=response.body.getReader();let size=0;const chunks:Uint8Array<ArrayBuffer>[]=[];
+  try{while(true){const {done,value}=await reader.read();if(done)break;if(signal.aborted)throw new DOMException('Aborted','AbortError');size+=value.byteLength;if(size>artifact.size_bytes)throw new Error('Track exceeds its verified size.');chunks.push(new Uint8Array(value))}}
+  catch(error){await reader.cancel().catch(()=>{});throw error}finally{reader.releaseLock()}
+  const blob=new Blob(chunks,{type:mime});if(size!==artifact.size_bytes)throw new Error('Private track is incomplete.');
+  const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(x=>x.toString(16).padStart(2,'0')).join('');
+  if(actual!==digest||signal.aborted)throw new Error('Track integrity check failed. Video remains pending.');
+  return blob;
+}
+export async function recordVideoReview(item:ReviewItem,plan:VideoReview,segment:Segment,verdicts:Partial<Record<Dimension,Verdict>>,signal:AbortSignal):Promise<unknown>{
+  if(!plan.plan_digest||!plan.segments.includes(segment)||!segment.dimensions.every(d=>['pass','fail','unknown'].includes(verdicts[d]||'')))throw new Error('Review evidence is invalid.');
+  const body=JSON.stringify({plan_digest:plan.plan_digest,track_id:segment.track_id,start_ms:segment.start_ms,end_ms:segment.end_ms,artifact_digest:segment.artifact_digest,verdicts,complete_human_review:true});
+  return (await secureFetch(videoPath(item)+'/attest',{method:'POST',body,signal})).json();
 }

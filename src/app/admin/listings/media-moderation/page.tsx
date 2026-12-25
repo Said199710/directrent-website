@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
 import AdminShell from '@/components/admin/AdminShell';
+import PrivateVideoReview from '@/components/admin/PrivateVideoReview';
 import {useCapabilities} from '@/lib/staff-access';
 import {classifyImage,getMediaQueue,isStagingMediaEnabled,loadVerifiedImage,releaseMedia,submitMediaDecision} from '@/lib/media-moderation-api';
 import {canCommitDecision,canReleaseMedia,emptyChecks,makeDecisionForm,makeReleaseForm,mediaChecks,parseAdvisory,parseDecision,parseMediaQueueResponse,parseRelease,type AdvisoryResult,type ReviewItem,type ReviewChecks,type CheckValue} from '@/lib/media-moderation-policy';
@@ -87,7 +88,7 @@ function ReviewPanel({item,publicationEnabled,setParentBusy,onSaved}:{item:Revie
     catch(e){if(!abort.signal.aborted){onFailure?.();setError(message(e))}}
     finally{if(!abort.signal.aborted){controller.current=null;setOperation('');setParentBusy(false)}}
   }
-  if(item.media_type==='video')return <section className={panel}><h2 className="font-semibold">Video #{item.id}</h2><p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-4 text-amber-200">Video remains pending. Full video review has not been enabled here. Neither approval nor publication is available.</p></section>;
+  if(item.media_type==='video')return <PrivateVideoReview item={item} setParentBusy={setParentBusy}/>;
   const approved=mediaChecks.every(({key})=>checks[key]==='pass');
   const canSubmit=!operation&&!locked&&canCommitDecision(item,checks,complete,preview?.digest||null,viewed);
   const readyForRelease=!operation&&!locked&&canReleaseMedia(item,publicationEnabled,preview?.digest||null,viewed,releaseConfirmed);
