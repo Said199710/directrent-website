@@ -4,6 +4,7 @@ export const adminNavigation=[
   {href:'/admin',label:'Dashboard',permission:'dashboard.read',icon:'dashboard'},
   {href:'/admin/users',label:'Users',permission:'users.read',icon:'users'},
   {href:'/admin/listings',label:'Properties',permission:'listings.read',icon:'properties'},
+  {href:'/admin/listings/media-moderation',label:'Media moderation (staging)',permission:'SUPER',icon:'trust'},
   {href:'/admin/trust-center',label:'Trust Center',permission:'kyc.read',icon:'trust'},
   {href:'/admin/disputes',label:'Disputes',permission:'support.read',icon:'disputes'},
   {href:'/admin/payments',label:'Payments',permission:'finance.read',icon:'payments'},
@@ -34,5 +35,5 @@ export const adminNavigation=[
 ] as const;
 export type NavigationItem=(typeof adminNavigation)[number]['items'][number];
 export function canUseRoute(c:Capabilities|null,permission:string){return permission==='SELF'?!!c:permission==='SUPER'?!!c?.super_admin:can(c,permission)}
-export function visibleNavigation(c:Capabilities|null){return adminNavigation.map(group=>({...group,items:group.items.filter(item=>canUseRoute(c,item.permission))})).filter(group=>group.items.length>0)}
+export function visibleNavigation(c:Capabilities|null,stagingMedia=false){return adminNavigation.map(group=>({...group,items:group.items.filter(item=>canUseRoute(c,item.permission)&&(item.href!=='/admin/listings/media-moderation'||stagingMedia))})).filter(group=>group.items.length>0)}
 export function routeForPath(path:string){return adminNavigation.flatMap<NavigationItem>(group=>group.items).filter(item=>path===item.href||item.href!=='/admin'&&path.startsWith(item.href+'/')).sort((a,b)=>b.href.length-a.href.length)[0]}
