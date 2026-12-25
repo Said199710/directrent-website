@@ -9,7 +9,7 @@ export function isStagingMediaEnabled(): boolean {
 export function assertStagingMediaEnabled(){
   if(!isStagingMediaEnabled())throw new Error('Media moderation is available only in the isolated staging workspace.');
 }
-function reviewPath(id:number, action:'preview'|'classify'|'decision'){
+function reviewPath(id:number, action:'preview'|'classify'|'decision'|'release'){
   if(!Number.isSafeInteger(id)||id<=0)throw new Error('Invalid media review ID.');
   return '/listings/moderation/queue/'+id+'/'+action;
 }
@@ -34,11 +34,11 @@ export async function getMediaQueue(signal:AbortSignal):Promise<unknown>{
   return (await secureFetch('/listings/moderation/queue',{signal})).json();
 }
 export async function classifyImage(item:ReviewItem,signal:AbortSignal):Promise<unknown>{
-  if(item.media_type!=='image')throw new Error('Video classification is unavailable.');
+  if(item.media_type!=='image'||item.status!=='pending')throw new Error('Only pending images may be classified.');
   return (await secureFetch(reviewPath(item.id,'classify'),{method:'POST',signal})).json();
 }
 export async function submitMediaDecision(item:ReviewItem,body:FormData,signal:AbortSignal):Promise<unknown>{
-  if(item.media_type!=='image')throw new Error('Video decisions are disabled.');
+  if(item.media_type!=='image'||item.status!=='pending')throw new Error('Only pending images may receive a review decision.');
   return (await secureFetch(reviewPath(item.id,'decision'),{method:'POST',body,signal})).json();
 }
 /** Verify private bytes against the server's SHA-256 before a reviewer may decide. */
@@ -71,4 +71,10 @@ export async function loadVerifiedImage(item:ReviewItem,signal:AbortSignal):Prom
   const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(x=>x.toString(16).padStart(2,'0')).join('');
   if(actual!==digest||signal.aborted)throw new Error('Image integrity check failed. Keep media pending.');
   return {blob,digest};
+}
+
+export async function releaseMedia(item:ReviewItem,publicationEnabled:boolean,body:FormData,signal:AbortSignal):Promise<unknown>{
+  if(publicationEnabled!==true||item.media_type!=='image'||item.status!=='approved'||item.published!==false)
+    throw new Error('Release is unavailable.');
+  return (await secureFetch(reviewPath(item.id,'release'),{method:'POST',body,signal})).json();
 }
