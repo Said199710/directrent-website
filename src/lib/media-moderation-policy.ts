@@ -1,0 +1,71 @@
+/** Staging-only media moderation browser policy. Backend authorization remains authoritative. */
+export const MEDIA_STAGING_API = 'https://directrent-backend-staging.onrender.com';
+const PRODUCTION_HOSTS = new Set(['directrent.app','www.directrent.app','admin.directrent.app','api.directrent.app','directrent.pages.dev']);
+export function mediaModerationAllowed(api: string | undefined, origin: string | undefined): boolean {
+  if (api?.replace(/\/$/,'') !== MEDIA_STAGING_API || !origin) return false;
+  try {
+    const url = new URL(origin);
+    if (url.username || url.password || url.search || url.hash || url.pathname !== '/') return false;
+    const host=url.hostname.toLowerCase();
+    if (PRODUCTION_HOSTS.has(host)) return false;
+    if (host==='localhost' || host==='127.0.0.1' || host==='[::1]') return url.protocol==='http:' || url.protocol==='https:';
+    if (url.protocol!=='https:' || url.port) return false;
+    return host.endsWith('.directrent.pages.dev');
+  } catch { return false; }
+}
+export const mediaChecks = [
+  {key:'property_related',label:'Rental property relevance'},
+  {key:'safe_content',label:'Safe and appropriate content'},
+  {key:'no_external_contact',label:'No off-platform contact details'},
+] as const;
+export type CheckKey = typeof mediaChecks[number]['key'];
+export type CheckValue = 'pass'|'fail'|'unknown';
+export type ReviewChecks = Record<CheckKey, CheckValue>;
+export const emptyChecks = (): ReviewChecks => ({property_related:'unknown',safe_content:'unknown',no_external_contact:'unknown'});
+export type ReviewItem = {id:number;listing_id:number;media_type:'image'|'video';status:'pending';reason:string;published:false};
+type ObjectRecord = Record<string, unknown>;
+function object(value:unknown):value is ObjectRecord {return !!value && typeof value==='object' && !Array.isArray(value)}
+function positiveId(value:unknown):value is number{return typeof value==='number'&&Number.isSafeInteger(value)&&value>0}
+export function parseMediaQueue(value:unknown):ReviewItem[] {
+  if(!object(value)||!Array.isArray(value.items)||value.items.length>100) throw new Error('Invalid media review queue.');
+  const ids=new Set<number>();
+  return value.items.map((x:unknown)=>{
+    if(!object(x)||!positiveId(x.id)||ids.has(x.id)||!positiveId(x.listing_id)||
+      (x.media_type!=='image'&&x.media_type!=='video')||x.status!=='pending'||
+      x.published!==false||typeof x.reason!=='string') throw new Error('Invalid media review record.');
+    ids.add(x.id);
+    return {id:x.id,listing_id:x.listing_id,media_type:x.media_type,status:'pending',reason:x.reason,published:false};
+  });
+}
+export type AdvisoryResult={classification_available:boolean;checks:ReviewChecks};
+export function parseAdvisory(value:unknown,id:number):AdvisoryResult {
+  if(!object(value)||value.id!==id||value.status!=='pending'||value.advisory!==true||
+    value.publication_enabled!==false||typeof value.classification_available!=='boolean')throw new Error('Invalid classifier response. No verdict was applied.');
+  const checks=emptyChecks();
+  for(const {key} of mediaChecks){
+    const result=value[key];
+    if(result!=='pass'&&result!=='fail'&&result!=='unknown')throw new Error('Invalid classifier check.');
+    checks[key]=result;
+  }
+  if(!value.classification_available && mediaChecks.some(({key})=>checks[key]!=='unknown'))
+    throw new Error('Inconsistent classifier response.');
+  return {classification_available:value.classification_available,checks};
+}
+export function canCommitDecision(item:ReviewItem,checks:ReviewChecks,complete:boolean,digest:string|null,viewed:boolean):boolean{
+  return item.media_type==='image' && item.status==='pending' && item.published===false &&
+    complete && viewed && typeof digest==='string' && /^[a-f0-9]{64}$/.test(digest) &&
+    mediaChecks.every(({key})=>checks[key]==='pass'||checks[key]==='fail');
+}
+export function makeDecisionForm(item:ReviewItem,checks:ReviewChecks,complete:boolean,digest:string|null,viewed:boolean):FormData {
+  if(!canCommitDecision(item,checks,complete,digest,viewed))throw new Error('Complete a verified image review first.');
+  const body=new FormData();
+  body.set('expected_digest',digest!);
+  for(const {key} of mediaChecks)body.set(key,String(checks[key]==='pass'));
+  body.set('complete_review','true');
+  return body;
+}
+export function parseDecision(value:unknown,id:number,expected:'approved'|'rejected') {
+  if(!object(value)||value.id!==id||value.status!==expected||value.decision!==expected||
+    value.published!==false||value.publication_enabled!==false)throw new Error('Could not verify the recorded decision. Refresh the queue before retrying.');
+  return expected;
+}
