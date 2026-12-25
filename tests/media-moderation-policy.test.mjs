@@ -1,0 +1,38 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {MEDIA_STAGING_API,mediaModerationAllowed,parseMediaQueue,parseAdvisory,parseDecision,emptyChecks,canCommitDecision,makeDecisionForm} from '../src/lib/media-moderation-policy.ts';
+const row={id:1,listing_id:7,media_type:'image',status:'pending',reason:'pending',published:false};
+const checks={property_related:'pass',safe_content:'pass',no_external_contact:'pass'};
+const advisory={id:1,status:'pending',advisory:true,publication_enabled:false,classification_available:true,...checks};
+const digest='a'.repeat(64);
+test('strict staging allowlist',()=>{
+  assert.equal(mediaModerationAllowed(MEDIA_STAGING_API,'https://feature.directrent.pages.dev'),true);
+  assert.equal(mediaModerationAllowed(MEDIA_STAGING_API,'http://localhost:3000'),true);
+  for(const origin of ['https://directrent.app','https://admin.directrent.app','https://directrent.pages.dev','https://feature.directrent.pages.dev.evil.test','https://evil.test','http://feature.directrent.pages.dev','https://someone@feature.directrent.pages.dev','https://feature.directrent.pages.dev:8080'])assert.equal(mediaModerationAllowed(MEDIA_STAGING_API,origin),false);
+  for(const api of ['https://api.directrent.app',MEDIA_STAGING_API+'/evil',undefined])assert.equal(mediaModerationAllowed(api,'https://feature.directrent.pages.dev'),false);
+});
+test('queue validates pending/unpublished records and strips extra fields',()=>{
+  assert.deepEqual(parseMediaQueue({items:[{...row,file_url:'https://unused.test'}]}),[row]);
+  for(const item of [{...row,published:true},{...row,status:'approved'},{...row,media_type:'application/pdf'},{...row,id:0}])assert.throws(()=>parseMediaQueue({items:[item]}));
+  assert.throws(()=>parseMediaQueue({items:[row,row]}));
+});
+test('classifier is advisory only, pending and bound to selected review',()=>{
+  assert.deepEqual(parseAdvisory(advisory,1),{classification_available:true,checks});
+  for(const item of [{...advisory,id:2},{...advisory,advisory:false},{...advisory,publication_enabled:true},{...advisory,classification_available:false},{...advisory,safe_content:true}])assert.throws(()=>parseAdvisory(item,1));
+  assert.deepEqual(parseAdvisory({...advisory,...emptyChecks(),classification_available:false},1),{classification_available:false,checks:emptyChecks()});
+});
+test('independent completed review + exact verified digest gates decisions',()=>{
+  assert.equal(canCommitDecision(row,checks,true,digest,true),true);
+  assert.equal(canCommitDecision(row,checks,false,digest,true),false);
+  assert.equal(canCommitDecision(row,checks,true,digest,false),false);
+  assert.equal(canCommitDecision(row,checks,true,'bad',true),false);
+  assert.equal(canCommitDecision(row,emptyChecks(),true,digest,true),false);
+  assert.equal(canCommitDecision({...row,media_type:'video'},checks,true,digest,true),false);
+  assert.throws(()=>makeDecisionForm({...row,media_type:'video'},checks,true,digest,true));
+  assert.deepEqual(Object.fromEntries(makeDecisionForm(row,{...checks,safe_content:'fail'},true,digest,true)),{expected_digest:digest,property_related:'true',safe_content:'false',no_external_contact:'true',complete_review:'true'});
+});
+test('only a matching decision that does not publish is accepted',()=>{
+  const value={id:1,status:'approved',decision:'approved',publication_enabled:false,published:false};
+  assert.equal(parseDecision(value,1,'approved'),'approved');
+  for(const item of [{...value,id:2},{...value,published:true},{...value,publication_enabled:true},{...value,status:'pending'}])assert.throws(()=>parseDecision(item,1,'approved'));
+});
