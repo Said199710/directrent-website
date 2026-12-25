@@ -22,21 +22,26 @@ export type CheckKey = typeof mediaChecks[number]['key'];
 export type CheckValue = 'pass'|'fail'|'unknown';
 export type ReviewChecks = Record<CheckKey, CheckValue>;
 export const emptyChecks = (): ReviewChecks => ({property_related:'unknown',safe_content:'unknown',no_external_contact:'unknown'});
-export type ReviewItem = {id:number;listing_id:number;media_type:'image'|'video';status:'pending';reason:string;published:false};
+export type ReviewItem = {id:number;listing_id:number;media_type:'image'|'video';status:'pending'|'approved';reason:string;published:false};
 type ObjectRecord = Record<string, unknown>;
 function object(value:unknown):value is ObjectRecord {return !!value && typeof value==='object' && !Array.isArray(value)}
 function positiveId(value:unknown):value is number{return typeof value==='number'&&Number.isSafeInteger(value)&&value>0}
-export function parseMediaQueue(value:unknown):ReviewItem[] {
+export type MediaQueue={items:ReviewItem[];publicationEnabled:boolean};
+export function parseMediaQueueResponse(value:unknown):MediaQueue {
   if(!object(value)||!Array.isArray(value.items)||value.items.length>100) throw new Error('Invalid media review queue.');
+  if(value.publication_enabled!==undefined&&typeof value.publication_enabled!=='boolean')throw new Error('Invalid publication gate.');
+  const publicationEnabled=value.publication_enabled===true;
   const ids=new Set<number>();
-  return value.items.map((x:unknown)=>{
+  const items=value.items.map((x:unknown)=>{
     if(!object(x)||!positiveId(x.id)||ids.has(x.id)||!positiveId(x.listing_id)||
-      (x.media_type!=='image'&&x.media_type!=='video')||x.status!=='pending'||
+      (x.media_type!=='image'&&x.media_type!=='video')||(x.status!=='pending'&&!(publicationEnabled&&x.status==='approved'&&x.media_type==='image'))||
       x.published!==false||typeof x.reason!=='string') throw new Error('Invalid media review record.');
     ids.add(x.id);
-    return {id:x.id,listing_id:x.listing_id,media_type:x.media_type,status:'pending',reason:x.reason,published:false};
+    return {id:x.id,listing_id:x.listing_id,media_type:x.media_type,status:x.status,reason:x.reason,published:false} satisfies ReviewItem;
   });
+  return {items,publicationEnabled};
 }
+export function parseMediaQueue(value:unknown):ReviewItem[]{return parseMediaQueueResponse(value).items;}
 export type AdvisoryResult={classification_available:boolean;checks:ReviewChecks};
 export function parseAdvisory(value:unknown,id:number):AdvisoryResult {
   if(!object(value)||value.id!==id||value.status!=='pending'||value.advisory!==true||
@@ -68,4 +73,22 @@ export function parseDecision(value:unknown,id:number,expected:'approved'|'rejec
   if(!object(value)||value.id!==id||value.status!==expected||value.decision!==expected||
     value.published!==false||value.publication_enabled!==false)throw new Error('Could not verify the recorded decision. Refresh the queue before retrying.');
   return expected;
+}
+
+/** Release is independent of review, never inferred from advisory or approval. */
+export function canReleaseMedia(item:ReviewItem,publicationEnabled:boolean,digest:string|null,viewed:boolean,confirmed:boolean):boolean{
+  return publicationEnabled===true && item.media_type==='image' && item.status==='approved' && item.published===false &&
+    viewed && confirmed && typeof digest==='string' && /^[a-f0-9]{64}$/.test(digest);
+}
+export function makeReleaseForm(item:ReviewItem,publicationEnabled:boolean,digest:string|null,viewed:boolean,confirmed:boolean):FormData{
+  if(!canReleaseMedia(item,publicationEnabled,digest,viewed,confirmed))throw new Error('A verified approved image and explicit release confirmation are required.');
+  const body=new FormData();
+  body.set('expected_digest',digest!);
+  return body;
+}
+export function parseRelease(value:unknown,id:number):'released'{
+  if(!object(value)||value.id!==id||value.status!=='approved'||value.published!==true)
+    throw new Error('Could not verify the release outcome. Refresh the queue before retrying.');
+  // file_url is deliberately discarded; the Admin preview always uses verified private bytes.
+  return 'released';
 }
