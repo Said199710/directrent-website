@@ -4,6 +4,7 @@ import {usePathname,useRouter} from 'next/navigation';
 import {useEffect,useState} from 'react';
 import {BarChart3,ArrowUpRight,BadgeCheck,Building2,CheckSquare,ChevronRight,FileClock,FolderKey,Hash,Landmark,LayoutDashboard,LogOut,Mail,MailCheck,Megaphone,MessageCircle,ShieldCheck,ShieldUser,Users,UserRound,Wallet,TriangleAlert} from 'lucide-react';
 import {adminApi,clearAdminToken} from '@/lib/admin-api';
+import {isStagingMediaEnabled} from '@/lib/media-moderation-api';
 import {useCapabilities,can} from '@/lib/staff-access';
 import {canUseRoute,routeForPath,visibleNavigation} from '@/lib/admin-navigation';
 import {SidebarProvider,Sidebar,SidebarHeader,SidebarContent,SidebarFooter,SidebarGroup,SidebarGroupLabel,SidebarMenu,SidebarMenuItem,SidebarTrigger,useSidebar} from '@/components/ui/sidebar';
@@ -17,7 +18,7 @@ function AdminLayout({children,title}:{children:React.ReactNode;title:string}){
  const [folded,fold]=useState<Record<string,boolean>>({});
  const navStamp=JSON.stringify([c?.super_admin,c?.permissions]);
  useEffect(()=>{if(window.matchMedia('(min-width: 1024px)').matches)document.querySelector<HTMLElement>('aside nav a[aria-current="page"]')?.scrollIntoView({block:'nearest'})},[path,navStamp]);
- const required=routeForPath(path);const allowed=!required||canUseRoute(c,required.permission);const groups=visibleNavigation(c);
+ const required=routeForPath(path);const allowed=!required||canUseRoute(c,required.permission);const groups=visibleNavigation(c,isStagingMediaEnabled());
  useEffect(()=>{setOpen(false)},[path,setOpen]);
  useEffect(()=>{if(path==='/admin'&&c&&!can(c,'dashboard.read'))router.replace(c.landing)},[path,c,router]);
  async function logout(){setSigningOut(true);try{await adminApi('/auth/logout',{method:'POST'});clearAdminToken();router.push('/admin/login')}catch{window.alert('Server logout failed. Retry to revoke this session.')}finally{setSigningOut(false)}}
