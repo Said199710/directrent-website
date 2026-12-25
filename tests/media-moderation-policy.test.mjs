@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MEDIA_STAGING_API,mediaModerationAllowed,parseMediaQueue,parseAdvisory,parseDecision,emptyChecks,canCommitDecision,makeDecisionForm} from '../src/lib/media-moderation-policy.ts';
+import {MEDIA_STAGING_API,mediaModerationAllowed,parseMediaQueue,parseMediaQueueResponse,canReleaseMedia,makeReleaseForm,parseRelease,parseAdvisory,parseDecision,emptyChecks,canCommitDecision,makeDecisionForm} from '../src/lib/media-moderation-policy.ts';
 const row={id:1,listing_id:7,media_type:'image',status:'pending',reason:'pending',published:false};
 const checks={property_related:'pass',safe_content:'pass',no_external_contact:'pass'};
 const advisory={id:1,status:'pending',advisory:true,publication_enabled:false,classification_available:true,...checks};
@@ -35,4 +35,29 @@ test('only a matching decision that does not publish is accepted',()=>{
   const value={id:1,status:'approved',decision:'approved',publication_enabled:false,published:false};
   assert.equal(parseDecision(value,1,'approved'),'approved');
   for(const item of [{...value,id:2},{...value,published:true},{...value,publication_enabled:true},{...value,status:'pending'}])assert.throws(()=>parseDecision(item,1,'approved'));
+});
+
+test('approved queue entries are private and require an explicit server release gate',()=>{
+  const approved={...row,status:'approved'};
+  assert.deepEqual(parseMediaQueueResponse({items:[row]}),{items:[row],publicationEnabled:false});
+  assert.deepEqual(parseMediaQueueResponse({items:[approved],publication_enabled:true}),{items:[approved],publicationEnabled:true});
+  assert.deepEqual(parseMediaQueueResponse({items:[row],publication_enabled:false}),{items:[row],publicationEnabled:false});
+  assert.throws(()=>parseMediaQueueResponse({items:[approved]}));
+  assert.throws(()=>parseMediaQueueResponse({items:[approved],publication_enabled:false}));
+  assert.throws(()=>parseMediaQueueResponse({items:[row],publication_enabled:'true'}));
+  assert.throws(()=>parseMediaQueueResponse({items:[{...approved,media_type:'video'}],publication_enabled:true}));
+  assert.throws(()=>parseMediaQueueResponse({items:[{...approved,published:true}],publication_enabled:true}));
+});
+test('release requires approved private image, server gate, verified digest, explicit confirmation',()=>{
+  const approved={...row,status:'approved'};
+  assert.equal(canReleaseMedia(approved,true,digest,true,true),true);
+  for(const [item,gate,hash,viewed,confirmed] of [[approved,false,digest,true,true],[approved,true,digest,false,true],[approved,true,digest,true,false],[approved,true,'bad',true,true],[row,true,digest,true,true],[{...approved,media_type:'video'},true,digest,true,true],[{...approved,published:true},true,digest,true,true]])assert.equal(canReleaseMedia(item,gate,hash,viewed,confirmed),false);
+  assert.deepEqual(Object.fromEntries(makeReleaseForm(approved,true,digest,true,true)),{expected_digest:digest});
+  assert.throws(()=>makeReleaseForm(approved,false,digest,true,true));
+});
+test('release response is bound to approved review ID and publication; public URL discarded',()=>{
+  assert.equal(parseRelease({id:1,status:'approved',published:true,file_url:'https://example.invalid/never-used'},1),'released');
+  assert.throws(()=>parseRelease({id:2,status:'approved',published:true},1));
+  assert.throws(()=>parseRelease({id:1,status:'approved',published:false},1));
+  assert.throws(()=>parseRelease({id:1,status:'pending',published:true},1));
 });
