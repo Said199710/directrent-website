@@ -119,3 +119,21 @@ export function parseRelease(value:unknown,id:number):'released'{
   // file_url is deliberately discarded; the Admin preview always uses verified private bytes.
   return 'released';
 }
+
+/** Never use the legacy primary-database moderation paths in production pilot. */
+export type MediaReviewScope='staging'|'production-pilot';
+export function mediaQueueEndpoint(scope:MediaReviewScope|null):string{
+  if(scope==='staging')return '/listings/moderation/queue';
+  if(scope==='production-pilot')return '/listings/moderation/video-admin-production-pilot/queue';
+  throw new Error('Media moderation is inactive for this workspace.');
+}
+export function mediaReviewEndpoint(scope:MediaReviewScope|null,id:number,action:'preview'|'classify'|'decision'|'release'|'video-review'):string{
+  if(!Number.isSafeInteger(id)||id<=0)throw new Error('Invalid media review ID.');
+  if(scope==='production-pilot'&&action!=='video-review')throw new Error('Only exact pilot video reviews are available.');
+  return mediaQueueEndpoint(scope)+'/'+id+'/'+action;
+}
+export function parsePrivateReviewEvidence(value:unknown):'validated-private'{
+  if(!object(value)||value.state!=='review_evidence_valid'||value.approval_recorded!==false||value.may_publish!==false||value.reason!=='release_transaction_not_activated')
+    throw new Error('Private review validation was not verified. Video remains pending.');
+  return 'validated-private';
+}

@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import AdminShell from '@/components/admin/AdminShell';
 import PrivateVideoReview from '@/components/admin/PrivateVideoReview';
 import {useCapabilities} from '@/lib/staff-access';
-import {classifyImage,getMediaQueue,isMediaReviewEnabled,mediaReviewLabel,loadVerifiedImage,releaseMedia,submitMediaDecision} from '@/lib/media-moderation-api';
+import {classifyImage,getMediaQueue,isMediaReviewEnabled,getMediaReviewScope,mediaReviewLabel,loadVerifiedImage,releaseMedia,submitMediaDecision} from '@/lib/media-moderation-api';
 import {canCommitDecision,canReleaseMedia,emptyChecks,makeDecisionForm,makeReleaseForm,mediaChecks,parseAdvisory,parseDecision,parseMediaQueueResponse,parseRelease,type AdvisoryResult,type ReviewItem,type ReviewChecks,type CheckValue} from '@/lib/media-moderation-policy';
 
 const panel='rounded-xl border border-white/10 bg-slate-900 text-slate-100 p-5';
@@ -40,12 +40,13 @@ function ModerationQueue(){
     return ()=>controller.abort();
   },[version]);
   const item=items.find(x=>x.id===selected);
+  const productionPilot=getMediaReviewScope()==="production-pilot";
   return <div className="space-y-4">
     <section className={panel}>
       <div className="flex flex-wrap justify-between items-start gap-3">
-        <div><p className="text-xs font-semibold uppercase tracking-wide text-amber-300">{mediaReviewLabel()} • {publicationEnabled?'Explicit release enabled':'No publication'}</p>
+        <div><p className="text-xs font-semibold uppercase tracking-wide text-amber-300">{mediaReviewLabel()} • {productionPilot?'Independent release gate':publicationEnabled?'Explicit release enabled':'No publication'}</p>
           <h1 className="text-xl font-semibold mt-1">Private media review queue</h1>
-          <p className="text-sm text-slate-400 mt-1">AI results are advisory. A reviewer must inspect each image and record an independent decision. Videos remain pending. {publicationEnabled?'An approved image requires a separate verified release action.':'Publication remains disabled.'}</p></div>
+          <p className="text-sm text-slate-400 mt-1">{productionPilot?'Only explicitly allowlisted private synthetic videos appear in this queue. Validation is not approval. A separate server-gated publication decision is required.':<>AI results are advisory. A reviewer must inspect each image and record an independent decision. Videos remain pending. {publicationEnabled?'An approved image requires a separate verified release action.':'Publication remains disabled.'}</>}</p></div>
         <button className={button} disabled={busy||loading} onClick={()=>{setNotice('');setVersion(v=>v+1)}}>Refresh queue</button>
       </div>
       {notice&&<p role="status" className="mt-4 rounded-lg bg-emerald-500/10 p-3 text-emerald-200">{notice}</p>}

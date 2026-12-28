@@ -80,3 +80,20 @@ test('production pilot is exact origin and explicit opt-in only',async()=>{
   for(const flag of [undefined,'false','1'])assert.equal(productionPilotMediaAllowed(MEDIA_PRODUCTION_API,'https://admin.directrent.app',flag),false);
   assert.equal(productionPilotMediaAllowed(MEDIA_STAGING_API,'https://admin.directrent.app','true'),false);
 });
+
+test('production pilot uses only independent queue and video endpoints',async()=>{
+  const {mediaQueueEndpoint,mediaReviewEndpoint}=await import('../src/lib/media-moderation-policy.ts');
+  assert.equal(mediaQueueEndpoint('production-pilot'),'/listings/moderation/video-admin-production-pilot/queue');
+  assert.equal(mediaReviewEndpoint('production-pilot',9,'video-review'),'/listings/moderation/video-admin-production-pilot/queue/9/video-review');
+  assert.equal(mediaReviewEndpoint('staging',9,'video-review'),'/listings/moderation/queue/9/video-review');
+  for(const action of ['preview','classify','decision','release'])assert.throws(()=>mediaReviewEndpoint('production-pilot',9,action));
+  assert.throws(()=>mediaQueueEndpoint(null));
+  assert.throws(()=>mediaReviewEndpoint('staging',0,'video-review'));
+});
+test('private evidence validation cannot be mistaken for approval/publication',async()=>{
+  const {parsePrivateReviewEvidence,parseRelease}=await import('../src/lib/media-moderation-policy.ts');
+  const v={state:'review_evidence_valid',approval_recorded:false,may_publish:false,reason:'release_transaction_not_activated'};
+  assert.equal(parsePrivateReviewEvidence(v),'validated-private');
+  assert.throws(()=>parseRelease(v,9));
+  for(const x of [{...v,approval_recorded:true},{...v,may_publish:true},{...v,state:'approved'},{...v,reason:'published'}])assert.throws(()=>parsePrivateReviewEvidence(x));
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolvePublicApi,productionMediaPilotFlag} from '../tools/public-preview-environment.mjs';
+import {resolvePublicApi,productionMediaPilotFlag,isMediaAdminPreviewBranch} from '../tools/public-preview-environment.mjs';
 import {checkedPreviewEnvironment,STAGING_API} from '../tools/build-media-admin-preview.mjs';
 const branch='security/media-admin-preview-ready-20261225';
 const env={CF_PAGES_BRANCH:branch,STAGING_PUBLIC_API_URL:STAGING_API};
@@ -26,4 +26,12 @@ test('production pilot cannot be enabled by a staging preview build',()=>{
  assert.equal(productionMediaPilotFlag(next),'false');
  assert.equal(productionMediaPilotFlag({CF_PAGES_BRANCH:'main'}),'false');
  assert.equal(productionMediaPilotFlag({CF_PAGES_BRANCH:'main',NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT:'true'}),'true');
+});
+
+test('new exact-review candidate preview stays on confirmed staging origin',()=>{
+ const env={CF_PAGES_BRANCH:'security/production-exact-review-ui-candidate-20261229',STAGING_PUBLIC_API_URL:'https://directrent-backend-staging.onrender.com',NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT:'true'};
+ assert.equal(isMediaAdminPreviewBranch(env.CF_PAGES_BRANCH),true);
+ assert.equal(productionMediaPilotFlag(env),'false');
+ assert.equal(resolvePublicApi(env),'https://directrent-backend-staging.onrender.com');
+ assert.throws(()=>resolvePublicApi({...env,STAGING_PUBLIC_API_URL:'https://api.directrent.app'}));
 });

@@ -1,5 +1,5 @@
 import { API_URL, getAdminToken } from './admin-api';
-import { MEDIA_STAGING_API, MEDIA_PRODUCTION_API, mediaModerationAllowed, mediaReviewScope, type ReviewItem } from './media-moderation-policy';
+import { MEDIA_STAGING_API, MEDIA_PRODUCTION_API, mediaModerationAllowed, mediaReviewScope, mediaQueueEndpoint, mediaReviewEndpoint, parsePrivateReviewEvidence, type ReviewItem } from './media-moderation-policy';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -13,8 +13,7 @@ export function isMediaReviewEnabled(){return getMediaReviewScope()!==null}
 export function mediaReviewLabel(){return getMediaReviewScope()==='production-pilot'?'Production pilot • synthetic only':'Staging • synthetic only'}
 
 function reviewPath(id:number, action:'preview'|'classify'|'decision'|'release'|'video-review'){
-  if(!Number.isSafeInteger(id)||id<=0)throw new Error('Invalid media review ID.');
-  return '/listings/moderation/queue/'+id+'/'+action;
+  return mediaReviewEndpoint(getMediaReviewScope(),id,action);
 }
 async function secureFetch(path:string,init:RequestInit={}):Promise<Response>{
   const scope=getMediaReviewScope();
@@ -35,7 +34,7 @@ async function secureFetch(path:string,init:RequestInit={}):Promise<Response>{
   return response;
 }
 export async function getMediaQueue(signal:AbortSignal):Promise<unknown>{
-  return (await secureFetch('/listings/moderation/queue',{signal})).json();
+  return (await secureFetch(mediaQueueEndpoint(getMediaReviewScope()),{signal})).json();
 }
 export async function classifyImage(item:ReviewItem,signal:AbortSignal):Promise<unknown>{
   if(item.media_type!=='image'||item.status!=='pending')throw new Error('Only pending images may be classified.');
@@ -144,4 +143,14 @@ export async function publishFinalVideo(item:ReviewItem,plan:VideoReview,nonce:s
   const body=new FormData();body.set('expected_delivery_digest',plan.delivery.digest);body.set('nonce',nonce);
   for(const k of ['safe_content','property_related','no_external_contact','complete_review','explicit_publish'])body.set(k,'true');
   return (await secureFetch(videoPath(item)+'/manual-publish',{method:'POST',body,signal})).json();
+}
+
+/** Validate review evidence without approval or publication, while the
+ * production pilot is in its explicitly closed private review phase. */
+export async function validateFinalVideoReview(item:ReviewItem,plan:VideoReview,nonce:string,confirmed:boolean,signal:AbortSignal):Promise<'validated-private'>{
+  if(getMediaReviewScope()!=='production-pilot'||!confirmed||!canStartManualVideoDelivery(plan)||!plan.delivery||!/^[A-Za-z0-9_-]{43}$/.test(nonce))
+    throw new Error('Explicit completed private review is required.');
+  const body=new FormData();body.set('expected_delivery_digest',plan.delivery.digest);body.set('nonce',nonce);
+  for(const k of ['safe_content','property_related','no_external_contact','complete_review','explicit_review'])body.set(k,'true');
+  return parsePrivateReviewEvidence(await (await secureFetch(videoPath(item)+'/validate-release',{method:'POST',body,signal})).json());
 }

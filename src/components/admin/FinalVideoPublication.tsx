@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
-import {startFinalVideoReview,publishFinalVideo} from '@/lib/media-moderation-api';
+import {startFinalVideoReview,publishFinalVideo,validateFinalVideoReview,getMediaReviewScope} from '@/lib/media-moderation-api';
 import {ContinuousPlayback,canStartManualVideoDelivery,type VideoReview,type Segment} from '@/lib/video-review-policy';
 import {parseRelease,type ReviewItem} from '@/lib/media-moderation-policy';
 
@@ -15,10 +15,12 @@ const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Final video review
 export default function FinalVideoPublication({item,plan,disabled,onBusy,onPublished}:{item:ReviewItem;plan:VideoReview;disabled:boolean;onBusy:(v:boolean)=>void;onPublished:()=>void}){
   const [url,setUrl]=useState<string|null>(null),[phase,setPhase]=useState<Phase>('idle'),[busy,setBusy]=useState(false);
   const [confirm,setConfirm]=useState(false),[error,setError]=useState('');
+  const [validated,setValidated]=useState(false),[publishConfirmed,setPublishConfirmed]=useState(false);
+  const productionPilot=getMediaReviewScope()==='production-pilot';
   const media=useRef<HTMLVideoElement|null>(null),objectUrl=useRef<string|null>(null),nonce=useRef<string|null>(null),controller=useRef<AbortController|null>(null);
   const stop=useRef<(()=>void)|null>(null);const mounted=useRef(false);
   const delivery=plan.delivery;
-  const reset=()=>{stop.current?.();stop.current=null;controller.current?.abort();controller.current=null;nonce.current=null;media.current?.pause();if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current=null;setUrl(null);setConfirm(false);setPhase('idle');setBusy(false);onBusy(false)};
+  const reset=()=>{stop.current?.();stop.current=null;controller.current?.abort();controller.current=null;nonce.current=null;media.current?.pause();if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current=null;setUrl(null);setConfirm(false);setValidated(false);setPublishConfirmed(false);setPhase('idle');setBusy(false);onBusy(false)};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop.current?.();controller.current?.abort();if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);nonce.current=null;onBusy(false)}},[onBusy]);
   async function load(){
     if(disabled||busy||!delivery||!canStartManualVideoDelivery(plan))return;
@@ -36,7 +38,7 @@ export default function FinalVideoPublication({item,plan,disabled,onBusy,onPubli
   async function play(){
     const el=media.current;if(!el||!delivery||!nonce.current||phase!=='loaded'||busy||disabled||el.src!==objectUrl.current||document.visibilityState!=='visible')return;
     if(!el.getVideoPlaybackQuality||!el.requestVideoFrameCallback){setError('Browser cannot verify rendered video frames.');return}
-    setError('');setConfirm(false);setPhase('playing');onBusy(true);
+    setError('');setConfirm(false);setValidated(false);setPublishConfirmed(false);setPhase('playing');onBusy(true);
     const seg:Segment={track_id:'0',kind:'video',start_ms:0,end_ms:delivery.duration_ms,dimensions:['safety','contact','property'],artifact_digest:delivery.digest};
     const tracker=new ContinuousPlayback(seg);let frame=0,callback=0,seenFrame=false,finished=false,started=false;
     const clear=()=>{cancelAnimationFrame(frame);el.cancelVideoFrameCallback?.(callback);document.removeEventListener('visibilitychange',visibility);el.removeEventListener('ended',end);for(const e of ['seeking','waiting','stalled','error','ratechange','volumechange','pause'])el.removeEventListener(e,interrupted);stop.current=null};
@@ -57,8 +59,15 @@ export default function FinalVideoPublication({item,plan,disabled,onBusy,onPubli
     try{if(Math.abs(el.currentTime)>0.02)throw new Error('Unexpected playback position');el.muted=false;el.volume=1;el.playbackRate=1;await el.play();if(finished)return;started=true;sample();}
     catch{fail()}
   }
+  async function validatePrivate(){
+    if(!productionPilot||!delivery||!nonce.current||!confirm||phase!=='complete'||busy||disabled||!canStartManualVideoDelivery(plan))return;
+    const c=new AbortController();controller.current=c;setBusy(true);onBusy(true);setError('');setValidated(false);setPublishConfirmed(false);
+    try{await validateFinalVideoReview(item,plan,nonce.current,true,c.signal);if(!c.signal.aborted&&mounted.current)setValidated(true);}
+    catch(e){if(!c.signal.aborted&&mounted.current){setError(errorMessage(e));setValidated(false)}}
+    finally{if(!c.signal.aborted&&mounted.current){controller.current=null;setBusy(false);onBusy(false)}}
+  }
   async function publish(){
-    if(!delivery||!nonce.current||!confirm||phase!=='complete'||busy||disabled||!canStartManualVideoDelivery(plan))return;
+    if(!delivery||!nonce.current||!confirm||phase!=='complete'||busy||disabled||!canStartManualVideoDelivery(plan)||(productionPilot&&(!validated||!publishConfirmed)))return;
     const c=new AbortController();controller.current=c;setBusy(true);onBusy(true);setError('');
     try{parseRelease(await publishFinalVideo(item,plan,nonce.current,true,c.signal),item.id);if(c.signal.aborted||!mounted.current)return;reset();onPublished();}
     catch(e){if(!c.signal.aborted&&mounted.current){setError(errorMessage(e));setConfirm(false);nonce.current=null;setPhase('failed')}}
@@ -76,8 +85,13 @@ export default function FinalVideoPublication({item,plan,disabled,onBusy,onPubli
     </>}
     {phase==='complete'&&<p role="status" className="text-emerald-200">Local full playback verified. Confirm your own final human decision.</p>}
     <fieldset disabled={phase!=='complete'||busy||disabled} className="space-y-3">
-      <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>I personally watched and listened to this entire exact final video, confirmed rental relevance, safe content and no external contact information, and explicitly authorize publication of these exact bytes.</label>
-      <button className={btn+' bg-emerald-600'} disabled={!confirm||phase!=='complete'||busy||disabled} onClick={()=>void publish()}>Approve and publish this exact video</button>
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>{setConfirm(e.target.checked);setValidated(false);setPublishConfirmed(false)}}/>I personally watched and listened to this entire exact final video, confirmed rental relevance, safe content and no external contact information{productionPilot?'.':', and explicitly authorize publication of these exact bytes.'}</label>
+      {productionPilot&&<>
+        <button className={btn} disabled={!confirm||phase!=='complete'||busy||disabled} onClick={()=>void validatePrivate()}>Validate private review only</button>
+        {validated&&<><p role="status" className="text-blue-200">Private review evidence validated. Video is still pending; nothing was approved or published.</p>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={publishConfirmed} onChange={e=>setPublishConfirmed(e.target.checked)}/>I separately authorize publication of these exact bytes in the controlled production pilot, only if the server release and delivery gates are enabled.</label></>}
+      </>}
+      <button className={btn+' bg-emerald-600'} disabled={!confirm||phase!=='complete'||busy||disabled||(productionPilot&&(!validated||!publishConfirmed))} onClick={()=>void publish()}>Approve and publish this exact video</button>
     </fieldset>
   </section>
 }
