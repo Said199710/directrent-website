@@ -24,6 +24,6 @@ gates. This public UI code contains no credentials or private customer data.
 
 Compact audio extension: the private AAC audio-only MP4 format is accepted
 for audio tracks only; the UI still requires the exact declared MIME, length
-and SHA-256 on download. WAV remains the default. Local 30 policy tests and
+and SHA-256 on download. WAV remains the default. Local 31 policy tests and
 TypeScript passed. Browser playback has not been confirmed. This does not
 enable a production flag or deploy anything.

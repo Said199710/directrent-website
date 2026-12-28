@@ -1,5 +1,5 @@
 export const MEDIA_ADMIN_STAGING_API='https://directrent-backend-staging.onrender.com';
-const mediaAdminBranches=new Set(['security/media-video-admin-review-20261225','security/media-admin-preview-ready-20261225','security/video-manual-admin-pilot-20261227','security/production-video-admin-pilot-candidate-20261228','security/production-exact-review-ui-candidate-20261229']);
+const mediaAdminBranches=new Set(['security/media-video-admin-review-20261225','security/media-admin-preview-ready-20261225','security/video-manual-admin-pilot-20261227','security/production-video-admin-pilot-candidate-20261228','security/production-exact-review-ui-candidate-20261229','security/production-compact-audio-ui-candidate-20261229']);
 export const isMediaAdminPreviewBranch=branch=>mediaAdminBranches.has(branch);
 const productionHosts = new Set(["directrent.app", "www.directrent.app", "admin.directrent.app", "api.directrent.app", "directrent.pages.dev"]);
 

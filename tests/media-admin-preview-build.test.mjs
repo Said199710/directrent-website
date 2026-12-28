@@ -35,3 +35,10 @@ test('new exact-review candidate preview stays on confirmed staging origin',()=>
  assert.equal(resolvePublicApi(env),'https://directrent-backend-staging.onrender.com');
  assert.throws(()=>resolvePublicApi({...env,STAGING_PUBLIC_API_URL:'https://api.directrent.app'}));
 });
+
+test('compact audio preview requires exact staging and disables production pilot',()=>{
+ const env={CF_PAGES_BRANCH:'security/production-compact-audio-ui-candidate-20261229',STAGING_PUBLIC_API_URL:STAGING_API,NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT:'true'};
+ assert.equal(checkedPreviewEnvironment(env).NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT,'false');
+ assert.equal(resolvePublicApi(env),STAGING_API);
+ assert.throws(()=>resolvePublicApi({...env,STAGING_PUBLIC_API_URL:'https://another-stage.example.com'}));
+});
