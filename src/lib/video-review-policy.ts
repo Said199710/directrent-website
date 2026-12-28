@@ -9,7 +9,8 @@ export type Verdict='pass'|'fail'|'unknown';
 export type Artifact={track_id:string;kind:TrackKind;digest:string;size_bytes:number;duration_ms:number;content_type:'video/mp4'|'audio/wav'};
 export type Segment={track_id:string;kind:TrackKind;start_ms:number;end_ms:number;dimensions:Dimension[];artifact_digest:string};
 export type VideoAdvice={contact_flag:boolean;safety_flag:boolean;relevance_flag:boolean;advisory_only:true};
-export type VideoReview={state:string;reason:string;job_id:number|null;original_digest:string;plan_digest:string|null;artifacts:Artifact[];segments:Segment[];may_publish:false;advisory:VideoAdvice|null;attestations:Attestation[]};
+export type DeliverySpec={digest:string;size_bytes:number;duration_ms:number;content_type:'video/mp4'};
+export type VideoReview={delivery?:DeliverySpec;state:string;reason:string;job_id:number|null;original_digest:string;plan_digest:string|null;artifacts:Artifact[];segments:Segment[];may_publish:false;advisory:VideoAdvice|null;attestations:Attestation[]};
 export type Attestation={track_id:string;start_ms:number;end_ms:number;artifact_digest:string;verdicts:Partial<Record<Dimension,Verdict>>};
 const obj=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==='object'&&!Array.isArray(x);
 const digest=(x:unknown):x is string=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
@@ -56,8 +57,15 @@ export function parseVideoReview(value:unknown):VideoReview{
     const a=value.advisory;if(!obj(a)||a.advisory_only!==true||typeof a.contact_flag!=='boolean'||typeof a.safety_flag!=='boolean'||typeof a.relevance_flag!=='boolean')invalid();
     advisory={contact_flag:a.contact_flag,safety_flag:a.safety_flag,relevance_flag:a.relevance_flag,advisory_only:true};
   }
-  // No provider data, URLs, signer fields or publication flags reach the preview UI.
-  return {state:String(value.state),reason:value.reason,job_id:value.job_id as number|null,original_digest:value.original_digest,plan_digest:value.plan_digest as string|null,artifacts,segments,may_publish:false,advisory,attestations};
+  let delivery:DeliverySpec|undefined;
+  if(value.delivery!==undefined){
+    const d=value.delivery;
+    if(value.state!=='ready'||!obj(d)||!digest(d.digest)||!integer(d.size_bytes,1,8*1024*1024)||d.content_type!=='video/mp4'||d.duration_ms!==duration||
+       artifacts.reduce((n,a)=>n+a.size_bytes,0)+d.size_bytes>8*1024*1024)invalid();
+    delivery={digest:d.digest,size_bytes:d.size_bytes,duration_ms:duration,content_type:'video/mp4'};
+  }
+  // No provider data or URLs. A delivery candidate is not approval.
+  return {state:String(value.state),reason:value.reason,job_id:value.job_id as number|null,original_digest:value.original_digest,plan_digest:value.plan_digest as string|null,artifacts,segments,may_publish:false,advisory,attestations,...(delivery?{delivery}:{})};
 }
 export type PlaybackSample={mediaMs:number;wallMs:number;playing:boolean;visible:boolean;rate:number;audible:boolean;ready:boolean;videoFrames:number;droppedFrames:number};
 /** Browser-side UX evidence only; this is not a trusted playback proof. */
@@ -79,4 +87,12 @@ export class ContinuousPlayback {
     if(this.invalid||!first||!last||last.mediaMs+1<this.segment.end_ms||last.wallMs-first.wallMs<this.segment.end_ms-this.segment.start_ms-100||!played.some(([start,end])=>start<=this.segment.start_ms+1&&end>=this.segment.end_ms-1))return false;
     return this.segment.kind==='audio'||(observedFrame&&last.videoFrames>first.videoFrames&&last.droppedFrames===first.droppedFrames);
   }
+}
+
+
+export function canStartManualVideoDelivery(plan:VideoReview):boolean{
+  return plan.state==='ready'&&!!plan.delivery&&plan.may_publish===false&&!!plan.advisory&&
+    !plan.advisory.contact_flag&&!plan.advisory.safety_flag&&!plan.advisory.relevance_flag&&
+    plan.segments.length>0&&plan.attestations.length===plan.segments.length&&
+    plan.segments.every(s=>plan.attestations.some(a=>segmentKey(a)===segmentKey(s)&&a.artifact_digest===s.artifact_digest&&s.dimensions.every(d=>a.verdicts[d]==='pass')));
 }

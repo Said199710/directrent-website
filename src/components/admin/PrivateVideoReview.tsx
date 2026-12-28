@@ -1,5 +1,6 @@
 "use client";
-import {useEffect,useId,useRef,useState} from 'react';
+import {useCallback,useEffect,useId,useRef,useState} from 'react';
+import FinalVideoPublication from './FinalVideoPublication';
 import {getVideoReview,requestVideoReview,loadVerifiedTrack,recordVideoReview} from '@/lib/media-moderation-api';
 import {ContinuousPlayback,parseVideoReview,segmentKey,type VideoReview,type Segment,type Artifact,type Dimension,type Verdict} from '@/lib/video-review-policy';
 import type {ReviewItem} from '@/lib/media-moderation-policy';
@@ -24,6 +25,9 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
   const [busy,setBusy]=useState('');
   const [error,setError]=useState('');
   const [notice,setNotice]=useState('');
+  const [finalBusy,setFinalBusy]=useState(false);
+  const [published,setPublished]=useState(false);
+  const finalOnBusy=useCallback((value:boolean)=>{setFinalBusy(value);setParentBusy(value)},[setParentBusy]);
   const controller=useRef<AbortController|null>(null);
   const objectUrl=useRef<string|null>(null);
   const media=useRef<HTMLMediaElement|null>(null);
@@ -47,7 +51,7 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
     if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current=null;setParentBusy(false);
   }},[setParentBusy]);
   async function run(label:string,work:(signal:AbortSignal)=>Promise<void>,onFailure?:()=>void){
-    if(controller.current||active.current||!mounted.current)return;
+    if(controller.current||active.current||finalBusy||published||!mounted.current)return;
     const c=new AbortController();controller.current=c;setBusy(label);setParentBusy(true);setError('');setNotice('');
     try{await work(c.signal)}catch(e){if(!c.signal.aborted&&mounted.current){onFailure?.();setError(errorText(e))}}
     finally{if(!c.signal.aborted&&mounted.current){controller.current=null;setBusy('');setParentBusy(false)}}
@@ -73,7 +77,7 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
     setReady(true);
   }
   async function play(){
-    if(!selected||!artifact||!preview||!ready||busy||active.current||recorded||phase==='complete')return;
+    if(finalBusy||!selected||!artifact||!preview||!ready||busy||active.current||recorded||phase==='complete')return;
     const el=media.current;if(!el||el.src!==objectUrl.current||document.visibilityState!=='visible')return;
     setError('');setNotice('');setVerdicts({});setConfirm(false);setProgress(0);setPhase('playing');setParentBusy(true);
     let seekTimer=0;let preparationTimer=0;let rejectSeek:(reason:Error)=>void=()=>{};
@@ -145,13 +149,14 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
       if(!signal.aborted){clearPreview();setPlan(next);setNotice('Advisory findings recorded. Video remains pending and private.');}
     },()=>{clearPreview();setPlan(null);setSelectedKey(null)});
   }
+  if(published)return <section className={panel}><p role="status" className="text-emerald-200 font-semibold">Exact reviewed video published on synthetic staging. Refresh the media queue to continue.</p></section>;
   return <section className={panel}>
     <h2 className="font-semibold">Video #{item.id} • Listing #{item.listing_id}</h2>
-    <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-4 text-amber-200">Video remains pending. This isolated synthetic staging workflow records advisory findings only. Neither approval nor publication is available.</p>
-    <p className="text-sm text-slate-400 mt-3">The server validates private track identity. This browser checks local playback continuity, not cryptographic proof of human attention. Every video and audio track must be reviewed independently; all findings remain pending.</p>
+    <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-4 text-amber-200">Video remains pending. This isolated synthetic staging workflow records advisory findings. When a verified final MP4 is available, a separate explicit human review and publication decision is required.</p>
+    <p className="text-sm text-slate-400 mt-3">The server validates private track identity. This browser checks local playback continuity, not cryptographic proof of human attention. Every video and audio track must be reviewed independently; segment findings never publish media by themselves.</p>
     {error&&<p role="alert" className="my-3 rounded-lg bg-red-500/10 p-3 text-red-200">{error}</p>}
     {notice&&<p role="status" className="my-3 text-emerald-200">{notice}</p>}
-    <button className={button+' mt-3'} disabled={!!busy||phase==='playing'} onClick={refresh}>{plan?'Refresh video review':'Load video review status'}</button>
+    <button className={button+' mt-3'} disabled={!!busy||finalBusy||phase==='playing'} onClick={refresh}>{plan?'Refresh video review':'Load video review status'}</button>
     {plan&&<div className="mt-4 space-y-3">
       <p className="text-sm">Review state: <strong>{plan.state}</strong> · Original SHA-256: <span className="font-mono break-all">{plan.original_digest.slice(0,12)}…</span></p>
       {plan.state==='queued'&&<p role="status" className="rounded-lg bg-slate-800 p-3 text-sm">Waiting for an isolated video worker. Refresh status to check whether the tracks are ready.</p>}
@@ -163,19 +168,20 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
           ['contact_flag','Possible external contact'],['safety_flag','Possible unsafe content'],['relevance_flag','Possible unrelated property content']
         ] as const).map(([key,label])=><li key={key}>{label}: {plan.advisory?.[key]===true?'flagged for attention':'no flag reported / unknown'}</li>)}</ul><p className="mt-2">No flag does not mean the content passed. Providers may be unavailable or uncertain. Review all visual and audio intervals.</p></div>
         <h3 className="font-semibold">Independent track segments</h3><p className="text-sm text-slate-400">{plan.attestations.length} / {plan.segments.length} segments have advisory findings. {claimCounts?.unknown||0} uncertain and {claimCounts?.fail||0} failed checks recorded. Each segment includes its full interval. All findings remain pending.</p>
-        <ul className="space-y-2">{plan.segments.map(s=><li key={segmentKey(s)}><button className={button+' w-full text-left '+(selectedKey===segmentKey(s)?'bg-blue-500/20':'')} aria-pressed={selectedKey===segmentKey(s)} disabled={!!busy||phase==='playing'} onClick={()=>{clearPreview();setError('');setNotice('');setSelectedKey(segmentKey(s))}}>{s.kind==='video'?'Visual':'Audio'} track {s.track_id} • {sec(s.start_ms)}–{sec(s.end_ms)} {plan.attestations.some(a=>segmentKey(a)===segmentKey(s))?' • Findings recorded':''}</button></li>)}</ul>
+        <ul className="space-y-2">{plan.segments.map(s=><li key={segmentKey(s)}><button className={button+' w-full text-left '+(selectedKey===segmentKey(s)?'bg-blue-500/20':'')} aria-pressed={selectedKey===segmentKey(s)} disabled={!!busy||finalBusy||phase==='playing'} onClick={()=>{clearPreview();setError('');setNotice('');setSelectedKey(segmentKey(s))}}>{s.kind==='video'?'Visual':'Audio'} track {s.track_id} • {sec(s.start_ms)}–{sec(s.end_ms)} {plan.attestations.some(a=>segmentKey(a)===segmentKey(s))?' • Findings recorded':''}</button></li>)}</ul>
+        {plan.delivery&&<FinalVideoPublication key={plan.delivery.digest} item={item} plan={plan} disabled={!!busy||phase==='playing'} onBusy={finalOnBusy} onPublished={()=>{clearPreview();setPublished(true)}}/>}
       </>}
     </div>}
     {selected&&artifact&&<div className="mt-5 border-t border-white/10 pt-4 space-y-3">
       <h3 className="font-semibold">Review {selected.kind} track {selected.track_id}: {sec(selected.start_ms)}–{sec(selected.end_ms)}</h3>
       {recorded?<div className="space-y-2"><p role="status">Advisory findings already recorded for this exact segment. Video remains pending.</p><ul className="space-y-1 text-sm">{selected.dimensions.map(d=><li key={d}>{dimensionLabels[d]}: <strong>{recordedClaim?.verdicts[d]==='unknown'?'Uncertain / needs further review':recordedClaim?.verdicts[d]==='fail'?'Fail reported':'Pass reported (advisory)'}</strong></li>)}</ul><p className="text-xs text-slate-400">No claim indicates approval or authorizes publication.</p></div>:<>
-        <button className={button} disabled={!!busy||phase==='playing'} onClick={load}>Load verified private track</button>
+        <button className={button} disabled={!!busy||finalBusy||phase==='playing'} onClick={load}>Load verified private track</button>
         {preview&&<div className="rounded-lg bg-slate-950 p-3 space-y-3">
           {artifact.kind==='video'?<video key={preview.url} ref={e=>{media.current=e}} src={preview.url} onLoadedMetadata={metadata} onError={()=>{if(active.current)return;clearPreview();setError('Browser could not display verified track.')}} preload="metadata" playsInline className="max-h-[460px] w-full object-contain" aria-label="Private visual review track"/>:<audio key={preview.url} ref={e=>{media.current=e}} src={preview.url} onLoadedMetadata={metadata} onError={()=>{if(active.current)return;clearPreview();setError('Browser could not decode verified audio.')}} preload="metadata" aria-label="Private audio review track"/>}
           <p className="text-sm">Exact artifact SHA-256 verified: {artifact.digest.slice(0,12)}…</p>
           <p className="text-xs text-slate-400">{artifact.kind==='audio'?'Keep both audio channels and your device sound audible. ':'Watch the complete visual segment. '}Stay on this tab; seeking, dropped frames, muted or interrupted playback invalidates local progress.</p>
           <progress value={progress} max={100} className="w-full" aria-label="Local playback progress"/><p className="text-xs text-slate-400">Played {sec(Math.round((selected.end_ms-selected.start_ms)*progress/100))} of {sec(selected.end_ms-selected.start_ms)} in this interval.</p>
-          <div className="flex gap-2 flex-wrap"><button className={button} disabled={!ready||!!busy||phase!=='idle'} onClick={()=>void play()}>Play full segment</button><button className={button} disabled={phase!=='playing'} onClick={()=>{clearPreview();setParentBusy(false);setError('Playback cancelled. Load the verified track and replay the entire segment.')}}>Cancel playback</button></div>
+          <div className="flex gap-2 flex-wrap"><button className={button} disabled={!ready||!!busy||finalBusy||phase!=='idle'} onClick={()=>void play()}>Play full segment</button><button className={button} disabled={phase!=='playing'} onClick={()=>{clearPreview();setParentBusy(false);setError('Playback cancelled. Load the verified track and replay the entire segment.')}}>Cancel playback</button></div>
           {phase==='complete'&&<p role="status" className="text-emerald-200">Local continuous playback completed. Record your independent human findings.</p>}
         </div>}
         <fieldset disabled={phase!=='complete'||!!busy} className="space-y-3">
@@ -190,3 +196,4 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
     {busy&&<p role="status" className="mt-3">{busy}</p>}
   </section>
 }
+

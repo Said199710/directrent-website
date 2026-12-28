@@ -16,3 +16,6 @@ test('existing Cloudflare branch build resolves only the exact staging target an
  for(const api of [undefined,'https://api.directrent.app','https://another-stage.example.com'])assert.throws(()=>resolvePublicApi({...env,STAGING_PUBLIC_API_URL:api}));
  assert.equal(resolvePublicApi({CF_PAGES_BRANCH:'main',STAGING_PUBLIC_API_URL:STAGING_API}),'https://api.directrent.app');
 });
+
+
+test('manual video candidate has the exact synthetic staging boundary',()=>{const candidate={...env,CF_PAGES_BRANCH:'security/video-manual-admin-pilot-20261227'};assert.equal(checkedPreviewEnvironment(candidate).NEXT_PUBLIC_API_URL,STAGING_API);assert.throws(()=>checkedPreviewEnvironment({...candidate,STAGING_PUBLIC_API_URL:'https://api.directrent.app'}));});
