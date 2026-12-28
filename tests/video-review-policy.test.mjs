@@ -16,3 +16,10 @@ test('partial playback, duration jumps, hidden tab, muted audio, unsupported rat
 test('complete audio output interval still only client-side advisory evidence',()=>{const t=new ContinuousPlayback(segments[1]);fill(t,{videoFrames:0});assert.equal(t.complete([[0,2000]],false),true);t.cancel();assert.equal(t.complete([[0,2000]],false),false)});
 
 test('automated flags are advisory only; absent flags are not clearance',()=>{assert.equal(parseVideoReview({...plan,advisory:null}).advisory,null);assert.deepEqual(parseVideoReview({...plan,advisory:{contact_flag:false,safety_flag:false,relevance_flag:false,advisory_only:true}}).advisory,{contact_flag:false,safety_flag:false,relevance_flag:false,advisory_only:true});assert.throws(()=>parseVideoReview({...plan,advisory:{contact_flag:false,safety_flag:false,relevance_flag:false,advisory_only:false}}))});
+
+test('compact private AAC audio retains exact declared MIME; video cannot use audio MIME',()=>{
+  const compact={...artifacts[1],content_type:'audio/mp4'};
+  assert.equal(parseVideoReview({...plan,artifacts:[artifacts[0],compact]}).artifacts[1].content_type,'audio/mp4');
+  assert.throws(()=>parseVideoReview({...plan,artifacts:[{...artifacts[0],content_type:'audio/mp4'},compact]}));
+  assert.throws(()=>parseVideoReview({...plan,artifacts:[artifacts[0],{...compact,content_type:'audio/mpeg'}]}));
+});

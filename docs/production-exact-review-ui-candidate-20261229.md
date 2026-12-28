@@ -21,3 +21,9 @@ download was refused. Do not claim browser or hosted workflow acceptance until
 that scenario is run with a working approved local test browser and fixture.
 The backend must independently enforce role, MFA, exact content and publication
 gates. This public UI code contains no credentials or private customer data.
+
+Compact audio extension: the private AAC audio-only MP4 format is accepted
+for audio tracks only; the UI still requires the exact declared MIME, length
+and SHA-256 on download. WAV remains the default. Local 30 policy tests and
+TypeScript passed. Browser playback has not been confirmed. This does not
+enable a production flag or deploy anything.

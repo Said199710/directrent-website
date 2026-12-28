@@ -22,7 +22,7 @@ async function secureFetch(path:string,init:RequestInit={}):Promise<Response>{
   if(!token)throw new Error('Sign in with Super Admin and MFA to review media.');
   const response=await fetch((scope==='production-pilot'?MEDIA_PRODUCTION_API:MEDIA_STAGING_API)+path,{
     ...init,
-    headers:{...(init.body&&typeof init.body==='string'?{'Content-Type':'application/json'}:{}),Authorization:'Bearer '+token,Accept:'application/json, image/jpeg, image/png, image/webp, video/mp4, audio/wav'},
+    headers:{...(init.body&&typeof init.body==='string'?{'Content-Type':'application/json'}:{}),Authorization:'Bearer '+token,Accept:'application/json, image/jpeg, image/png, image/webp, video/mp4, audio/wav, audio/mp4'},
     credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'
   });
   if(!response.ok){

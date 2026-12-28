@@ -6,7 +6,7 @@ export const MAX_DURATION_MS=120000;
 export type TrackKind='video'|'audio';
 export type Dimension='safety'|'property'|'contact';
 export type Verdict='pass'|'fail'|'unknown';
-export type Artifact={track_id:string;kind:TrackKind;digest:string;size_bytes:number;duration_ms:number;content_type:'video/mp4'|'audio/wav'};
+export type Artifact={track_id:string;kind:TrackKind;digest:string;size_bytes:number;duration_ms:number;content_type:'video/mp4'|'audio/wav'|'audio/mp4'};
 export type Segment={track_id:string;kind:TrackKind;start_ms:number;end_ms:number;dimensions:Dimension[];artifact_digest:string};
 export type VideoAdvice={contact_flag:boolean;safety_flag:boolean;relevance_flag:boolean;advisory_only:true};
 export type DeliverySpec={digest:string;size_bytes:number;duration_ms:number;content_type:'video/mp4'};
@@ -28,8 +28,8 @@ export function parseVideoReview(value:unknown):VideoReview{
   if(value.plan_digest!==null&&!digest(value.plan_digest))invalid();
   const artifacts:Artifact[]=[];const seen=new Set<string>();let duration=0;
   for(const a of value.artifacts){
-    if(!obj(a)||!trackId(a.track_id)||seen.has(a.track_id)||!kind(a.kind)||!digest(a.digest)||!integer(a.size_bytes,1,MAX_ARTIFACT_BYTES)||!integer(a.duration_ms,1,MAX_DURATION_MS)||a.content_type!==(a.kind==='video'?'video/mp4':'audio/wav')||(duration!==0&&duration!==a.duration_ms))invalid();
-    duration=a.duration_ms;seen.add(a.track_id);artifacts.push({track_id:a.track_id,kind:a.kind,digest:a.digest,size_bytes:a.size_bytes,duration_ms:a.duration_ms,content_type:a.kind==='video'?'video/mp4':'audio/wav'});
+    if(!obj(a)||!trackId(a.track_id)||seen.has(a.track_id)||!kind(a.kind)||!digest(a.digest)||!integer(a.size_bytes,1,MAX_ARTIFACT_BYTES)||!integer(a.duration_ms,1,MAX_DURATION_MS)||!(a.kind==='video'?a.content_type==='video/mp4':(a.content_type==='audio/wav'||a.content_type==='audio/mp4'))||(duration!==0&&duration!==a.duration_ms))invalid();
+    duration=a.duration_ms;seen.add(a.track_id);artifacts.push({track_id:a.track_id,kind:a.kind,digest:a.digest,size_bytes:a.size_bytes,duration_ms:a.duration_ms,content_type:a.content_type as Artifact['content_type']});
   }
   const segments:Segment[]=[];const keys=new Set<string>();
   for(const s of value.segments){
