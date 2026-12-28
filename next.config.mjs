@@ -1,4 +1,4 @@
-import { resolvePublicApi, isMediaAdminPreviewBranch } from "./tools/public-preview-environment.mjs";
+import { resolvePublicApi, isMediaAdminPreviewBranch, productionMediaPilotFlag } from "./tools/public-preview-environment.mjs";
 import { buildPublicPreview, needsAdapterBridge } from "./tools/cloudflare-public-preview-build.mjs";
 
 export default async function nextConfig(phase) {
@@ -12,7 +12,7 @@ export default async function nextConfig(phase) {
   // The nested Cloudflare adapter must inherit the preview-only overrides even
   // when .env.production contains production widget settings.
   Object.assign(process.env,previewOnly);
-  const env = { PUBLIC_API_URL: api, NEXT_PUBLIC_API_URL: api, ...previewOnly };
+  const env = { PUBLIC_API_URL: api, NEXT_PUBLIC_API_URL: api, ...previewOnly, NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT: productionMediaPilotFlag() };
   const images = { unoptimized: true };
   if (needsAdapterBridge(phase)) {
     await buildPublicPreview();

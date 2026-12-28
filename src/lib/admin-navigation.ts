@@ -4,7 +4,7 @@ export const adminNavigation=[
   {href:'/admin',label:'Dashboard',permission:'dashboard.read',icon:'dashboard'},
   {href:'/admin/users',label:'Users',permission:'users.read',icon:'users'},
   {href:'/admin/listings',label:'Properties',permission:'listings.read',icon:'properties'},
-  {href:'/admin/listings/media-moderation',label:'Media moderation (staging)',permission:'SUPER',icon:'trust'},
+  {href:'/admin/listings/media-moderation',label:'Media moderation',permission:'SUPER',icon:'trust'},
   {href:'/admin/trust-center',label:'Trust Center',permission:'kyc.read',icon:'trust'},
   {href:'/admin/disputes',label:'Disputes',permission:'support.read',icon:'disputes'},
   {href:'/admin/payments',label:'Payments',permission:'finance.read',icon:'payments'},

@@ -10,7 +10,7 @@ export function checkedPreviewEnvironment(environment=process.env){
   if(environment.STAGING_PUBLIC_API_URL!==STAGING_API)throw new Error('Media preview build refused: exact isolated staging API required.');
   if(resolvePublicApi(environment)!==STAGING_API)throw new Error('Media preview build refused: staging origin did not resolve exactly.');
   if(environment.DIRECTRENT_ADAPTER_INNER_BUILD==='1')throw new Error('Media preview build refused: start outside the nested adapter build.');
-  return {...environment,CF_PAGES:'1',PUBLIC_API_URL:STAGING_API,NEXT_PUBLIC_API_URL:STAGING_API,DIRECTRENT_REQUIRE_STAGING_API:'1'};
+  return {...environment,CF_PAGES:'1',PUBLIC_API_URL:STAGING_API,NEXT_PUBLIC_API_URL:STAGING_API,DIRECTRENT_REQUIRE_STAGING_API:'1',NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT:'false'};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const env=checkedPreviewEnvironment();

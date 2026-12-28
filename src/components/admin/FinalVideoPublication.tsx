@@ -66,7 +66,7 @@ export default function FinalVideoPublication({item,plan,disabled,onBusy,onPubli
   }
   if(!delivery)return null;
   return <section className="mt-4 rounded-lg border border-blue-500/30 bg-slate-950 p-4 space-y-3">
-    <h3 className="font-semibold text-blue-200">Final video • synthetic staging only</h3>
+    <h3 className="font-semibold text-blue-200">Final video • synthetic pilot only</h3>
     <p className="text-sm text-slate-400">Every independent visual and audio segment must have passing human findings before the exact delivery can be reviewed. The final video remains private until explicit Super Admin publication.</p>
     {error&&<p role="alert" className="text-red-200">{error}</p>}
     <button className={btn} disabled={disabled||busy||phase==='playing'||!canStartManualVideoDelivery(plan)} onClick={()=>void load()}>Load exact final private video</button>

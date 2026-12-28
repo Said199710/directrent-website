@@ -1,5 +1,7 @@
 /** Staging-only media moderation browser policy. Backend authorization remains authoritative. */
 export const MEDIA_STAGING_API = 'https://directrent-backend-staging.onrender.com';
+export const MEDIA_PRODUCTION_API = 'https://api.directrent.app';
+export const MEDIA_PRODUCTION_ADMIN_ORIGIN = 'https://admin.directrent.app';
 const PRODUCTION_HOSTS = new Set(['directrent.app','www.directrent.app','admin.directrent.app','api.directrent.app','directrent.pages.dev']);
 export function mediaModerationAllowed(api: string | undefined, origin: string | undefined): boolean {
   if (api?.replace(/\/$/,'') !== MEDIA_STAGING_API || !origin) return false;
@@ -12,6 +14,16 @@ export function mediaModerationAllowed(api: string | undefined, origin: string |
     if (url.protocol!=='https:' || url.port) return false;
     return host.endsWith('.directrent.pages.dev');
   } catch { return false; }
+}
+/** Production pilot browser capability is explicit and exact-origin only.
+ * The backend independently verifies MFA, role, review cohort and all release gates.
+ */
+export function productionPilotMediaAllowed(api:string|undefined,origin:string|undefined,enabled:string|undefined):boolean {
+  return enabled==='true' && api?.replace(/\/$/,'')===MEDIA_PRODUCTION_API && origin===MEDIA_PRODUCTION_ADMIN_ORIGIN;
+}
+export function mediaReviewScope(api:string|undefined,origin:string|undefined,enabled:string|undefined):'staging'|'production-pilot'|null {
+  if(mediaModerationAllowed(api,origin))return 'staging';
+  return productionPilotMediaAllowed(api,origin,enabled)?'production-pilot':null;
 }
 /** Guard credentials/session traffic on previews before any admin API request.
  * Production origins remain on existing production behavior; an isolated Pages

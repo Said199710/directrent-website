@@ -149,10 +149,10 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
       if(!signal.aborted){clearPreview();setPlan(next);setNotice('Advisory findings recorded. Video remains pending and private.');}
     },()=>{clearPreview();setPlan(null);setSelectedKey(null)});
   }
-  if(published)return <section className={panel}><p role="status" className="text-emerald-200 font-semibold">Exact reviewed video published on synthetic staging. Refresh the media queue to continue.</p></section>;
+  if(published)return <section className={panel}><p role="status" className="text-emerald-200 font-semibold">Exact reviewed video published for the explicitly enabled pilot. Refresh the media queue to continue.</p></section>;
   return <section className={panel}>
     <h2 className="font-semibold">Video #{item.id} • Listing #{item.listing_id}</h2>
-    <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-4 text-amber-200">Video remains pending. This isolated synthetic staging workflow records advisory findings. When a verified final MP4 is available, a separate explicit human review and publication decision is required.</p>
+    <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-4 text-amber-200">Video remains pending. This isolated synthetic pilot workflow records advisory findings. When a verified final MP4 is available, a separate explicit human review and publication decision is required.</p>
     <p className="text-sm text-slate-400 mt-3">The server validates private track identity. This browser checks local playback continuity, not cryptographic proof of human attention. Every video and audio track must be reviewed independently; segment findings never publish media by themselves.</p>
     {error&&<p role="alert" className="my-3 rounded-lg bg-red-500/10 p-3 text-red-200">{error}</p>}
     {notice&&<p role="status" className="my-3 text-emerald-200">{notice}</p>}
@@ -161,7 +161,7 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
       <p className="text-sm">Review state: <strong>{plan.state}</strong> · Original SHA-256: <span className="font-mono break-all">{plan.original_digest.slice(0,12)}…</span></p>
       {plan.state==='queued'&&<p role="status" className="rounded-lg bg-slate-800 p-3 text-sm">Waiting for an isolated video worker. Refresh status to check whether the tracks are ready.</p>}
       {plan.state==='leased'&&<p role="status" className="rounded-lg bg-slate-800 p-3 text-sm">The isolated worker is processing this video. Keep the media pending; refresh status after processing.</p>}
-      {plan.state==='failed'&&<p role="alert" className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-100">The worker could not prepare a complete verified track plan. Keep this video private; a staging operator must investigate before any retry.</p>}
+      {plan.state==='failed'&&<p role="alert" className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-100">The worker could not prepare a complete verified track plan. Keep this video private; an authorized operator must investigate before any retry.</p>}
       {plan.state==='not_requested'&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={synthetic} disabled={!!busy} onChange={e=>setSynthetic(e.target.checked)}/>I confirm this is synthetic test media, not customer footage.</label><button className={button} disabled={!synthetic||!!busy} onClick={request}>Request synthetic review</button></>}
       {plan.state==='ready'&&<>
         <div className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-100"><strong>Automated advice only — not clearance</strong><ul className="mt-2 space-y-1">{([

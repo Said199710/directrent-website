@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolvePublicApi} from '../tools/public-preview-environment.mjs';
+import {resolvePublicApi,productionMediaPilotFlag} from '../tools/public-preview-environment.mjs';
 import {checkedPreviewEnvironment,STAGING_API} from '../tools/build-media-admin-preview.mjs';
 const branch='security/media-admin-preview-ready-20261225';
 const env={CF_PAGES_BRANCH:branch,STAGING_PUBLIC_API_URL:STAGING_API};
@@ -19,3 +19,11 @@ test('existing Cloudflare branch build resolves only the exact staging target an
 
 
 test('manual video candidate has the exact synthetic staging boundary',()=>{const candidate={...env,CF_PAGES_BRANCH:'security/video-manual-admin-pilot-20261227'};assert.equal(checkedPreviewEnvironment(candidate).NEXT_PUBLIC_API_URL,STAGING_API);assert.throws(()=>checkedPreviewEnvironment({...candidate,STAGING_PUBLIC_API_URL:'https://api.directrent.app'}));});
+
+test('production pilot cannot be enabled by a staging preview build',()=>{
+ const next={CF_PAGES_BRANCH:'security/production-video-admin-pilot-candidate-20261228',STAGING_PUBLIC_API_URL:STAGING_API,NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT:'true'};
+ assert.equal(checkedPreviewEnvironment(next).NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT,'false');
+ assert.equal(productionMediaPilotFlag(next),'false');
+ assert.equal(productionMediaPilotFlag({CF_PAGES_BRANCH:'main'}),'false');
+ assert.equal(productionMediaPilotFlag({CF_PAGES_BRANCH:'main',NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT:'true'}),'true');
+});

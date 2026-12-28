@@ -3,7 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import AdminShell from '@/components/admin/AdminShell';
 import PrivateVideoReview from '@/components/admin/PrivateVideoReview';
 import {useCapabilities} from '@/lib/staff-access';
-import {classifyImage,getMediaQueue,isStagingMediaEnabled,loadVerifiedImage,releaseMedia,submitMediaDecision} from '@/lib/media-moderation-api';
+import {classifyImage,getMediaQueue,isMediaReviewEnabled,mediaReviewLabel,loadVerifiedImage,releaseMedia,submitMediaDecision} from '@/lib/media-moderation-api';
 import {canCommitDecision,canReleaseMedia,emptyChecks,makeDecisionForm,makeReleaseForm,mediaChecks,parseAdvisory,parseDecision,parseMediaQueueResponse,parseRelease,type AdvisoryResult,type ReviewItem,type ReviewChecks,type CheckValue} from '@/lib/media-moderation-policy';
 
 const panel='rounded-xl border border-white/10 bg-slate-900 text-slate-100 p-5';
@@ -16,8 +16,8 @@ export default function Page(){
 function StagingGate(){
   const {capabilities,error}=useCapabilities();
   const [staging,setStaging]=useState(false);
-  useEffect(()=>setStaging(isStagingMediaEnabled()),[]);
-  if(!staging)return <section className={panel}>Media moderation is available only in the isolated staging workspace.</section>;
+  useEffect(()=>setStaging(isMediaReviewEnabled()),[]);
+  if(!staging)return <section className={panel}>Media moderation is inactive for this workspace.</section>;
   if(error||capabilities?.super_admin!==true)return <section className={panel}>Super Admin and MFA access are required to review private media.</section>;
   return <ModerationQueue/>;
 }
@@ -43,7 +43,7 @@ function ModerationQueue(){
   return <div className="space-y-4">
     <section className={panel}>
       <div className="flex flex-wrap justify-between items-start gap-3">
-        <div><p className="text-xs font-semibold uppercase tracking-wide text-amber-300">Staging only • {publicationEnabled?'Explicit release enabled':'No publication'}</p>
+        <div><p className="text-xs font-semibold uppercase tracking-wide text-amber-300">{mediaReviewLabel()} • {publicationEnabled?'Explicit release enabled':'No publication'}</p>
           <h1 className="text-xl font-semibold mt-1">Private media review queue</h1>
           <p className="text-sm text-slate-400 mt-1">AI results are advisory. A reviewer must inspect each image and record an independent decision. Videos remain pending. {publicationEnabled?'An approved image requires a separate verified release action.':'Publication remains disabled.'}</p></div>
         <button className={button} disabled={busy||loading} onClick={()=>{setNotice('');setVersion(v=>v+1)}}>Refresh queue</button>
@@ -58,7 +58,7 @@ function ModerationQueue(){
         <h2 className="font-semibold mb-3">Review queue ({items.length})</h2>
         <ul className="space-y-2">{items.map(row=><li key={row.id}><button disabled={busy} aria-pressed={selected===row.id} className={'w-full rounded-lg border p-3 text-left disabled:opacity-50 '+(selected===row.id?'border-blue-600 bg-blue-500/15':'border-white/10')} onClick={()=>{setNotice('');setSelected(row.id)}}><span className="block font-semibold">{row.media_type==='image'?'Image':'Video'} #{row.id}</span><span className="text-sm text-slate-400">Listing #{row.listing_id} • {row.status==='approved'?'Approved / private':'Pending'}</span></button></li>)}</ul>
       </section>
-      {item?<ReviewPanel key={item.id+'-'+version} item={item} publicationEnabled={publicationEnabled} setParentBusy={setBusy} onSaved={decision=>{setNotice(decision==='released'?'Approved image released to staging.':'Review '+decision+'. No media was published.');setVersion(v=>v+1)}}/>:<section className={panel}>Select a private media item to review.</section>}
+      {item?<ReviewPanel key={item.id+'-'+version} item={item} publicationEnabled={publicationEnabled} setParentBusy={setBusy} onSaved={decision=>{setNotice(decision==='released'?'Approved image released after explicit review.':'Review '+decision+'. No media was published.');setVersion(v=>v+1)}}/>:<section className={panel}>Select a private media item to review.</section>}
     </div>
   </div>
 }

@@ -1,5 +1,5 @@
 export const MEDIA_ADMIN_STAGING_API='https://directrent-backend-staging.onrender.com';
-const mediaAdminBranches=new Set(['security/media-video-admin-review-20261225','security/media-admin-preview-ready-20261225','security/video-manual-admin-pilot-20261227']);
+const mediaAdminBranches=new Set(['security/media-video-admin-review-20261225','security/media-admin-preview-ready-20261225','security/video-manual-admin-pilot-20261227','security/production-video-admin-pilot-candidate-20261228']);
 export const isMediaAdminPreviewBranch=branch=>mediaAdminBranches.has(branch);
 const productionHosts = new Set(["directrent.app", "www.directrent.app", "admin.directrent.app", "api.directrent.app", "directrent.pages.dev"]);
 
@@ -21,3 +21,8 @@ export function resolvePublicApi(environment = process.env) {
   return url.origin;
 }
 
+
+/** Main build + exact opt-in only; previews cannot enable production UI. */
+export function productionMediaPilotFlag(environment=process.env){
+  return environment.CF_PAGES_BRANCH==="main" && environment.NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT==="true" ? "true" : "false";
+}

@@ -1,23 +1,27 @@
 import { API_URL, getAdminToken } from './admin-api';
-import { MEDIA_STAGING_API, mediaModerationAllowed, type ReviewItem } from './media-moderation-policy';
+import { MEDIA_STAGING_API, MEDIA_PRODUCTION_API, mediaModerationAllowed, mediaReviewScope, type ReviewItem } from './media-moderation-policy';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 export function isStagingMediaEnabled(): boolean {
   return mediaModerationAllowed(API_URL, typeof window==='undefined' ? undefined : window.location.origin);
 }
-export function assertStagingMediaEnabled(){
-  if(!isStagingMediaEnabled())throw new Error('Media moderation is available only in the isolated staging workspace.');
+export function getMediaReviewScope(){
+  return mediaReviewScope(API_URL,typeof window==='undefined'?undefined:window.location.origin,process.env.NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT);
 }
+export function isMediaReviewEnabled(){return getMediaReviewScope()!==null}
+export function mediaReviewLabel(){return getMediaReviewScope()==='production-pilot'?'Production pilot • synthetic only':'Staging • synthetic only'}
+
 function reviewPath(id:number, action:'preview'|'classify'|'decision'|'release'|'video-review'){
   if(!Number.isSafeInteger(id)||id<=0)throw new Error('Invalid media review ID.');
   return '/listings/moderation/queue/'+id+'/'+action;
 }
 async function secureFetch(path:string,init:RequestInit={}):Promise<Response>{
-  assertStagingMediaEnabled();
+  const scope=getMediaReviewScope();
+  if(!scope)throw new Error('Media moderation is not enabled for this workspace.');
   const token=getAdminToken();
   if(!token)throw new Error('Sign in with Super Admin and MFA to review media.');
-  const response=await fetch(MEDIA_STAGING_API+path,{
+  const response=await fetch((scope==='production-pilot'?MEDIA_PRODUCTION_API:MEDIA_STAGING_API)+path,{
     ...init,
     headers:{...(init.body&&typeof init.body==='string'?{'Content-Type':'application/json'}:{}),Authorization:'Bearer '+token,Accept:'application/json, image/jpeg, image/png, image/webp, video/mp4, audio/wav'},
     credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'

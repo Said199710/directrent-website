@@ -70,3 +70,13 @@ test('Admin credential requests cannot cross staging/production origins',()=>{
   assert.equal(adminEnvironment('https://api.directrent.app','https://admin.directrent.app'),'normal');
   assert.equal(adminEnvironment(MEDIA_STAGING_API,undefined),'blocked');
 });
+
+test('production pilot is exact origin and explicit opt-in only',async()=>{
+  const {productionPilotMediaAllowed,mediaReviewScope,MEDIA_PRODUCTION_API}=await import('../src/lib/media-moderation-policy.ts');
+  assert.equal(productionPilotMediaAllowed(MEDIA_PRODUCTION_API,'https://admin.directrent.app','true'),true);
+  assert.equal(mediaReviewScope(MEDIA_PRODUCTION_API,'https://admin.directrent.app','true'),'production-pilot');
+  assert.equal(mediaReviewScope(MEDIA_STAGING_API,'https://feature.directrent.pages.dev','true'),'staging');
+  for(const origin of ['https://directrent.app','https://feature.directrent.pages.dev','http://admin.directrent.app','https://admin.directrent.app.evil.test','https://admin.directrent.app:4000','https://user@admin.directrent.app','https://admin.directrent.app/other','http://localhost:3000'])assert.equal(productionPilotMediaAllowed(MEDIA_PRODUCTION_API,origin,'true'),false);
+  for(const flag of [undefined,'false','1'])assert.equal(productionPilotMediaAllowed(MEDIA_PRODUCTION_API,'https://admin.directrent.app',flag),false);
+  assert.equal(productionPilotMediaAllowed(MEDIA_STAGING_API,'https://admin.directrent.app','true'),false);
+});
