@@ -12,7 +12,7 @@ const errorMessage=(e:unknown)=>e instanceof Error?e.message:'Final video review
  * owns preview time, nonce, MFA session and immutable digest binding.
  * Browser continuity and explicit human statements are not cryptographic
  * proof of attention. Server-side authorization is always authoritative. */
-export default function FinalVideoPublication({item,plan,disabled,onBusy,onPublished}:{item:ReviewItem;plan:VideoReview;disabled:boolean;onBusy:(v:boolean)=>void;onPublished:()=>void}){
+export default function FinalVideoPublication({item,plan,disabled,onBusy,onPublished,initialReview,publicationEnabled=true}:{item:ReviewItem;plan:VideoReview;disabled:boolean;onBusy:(v:boolean)=>void;onPublished:()=>void;initialReview?:{blob:Blob;nonce:string};publicationEnabled?:boolean}){
   const [url,setUrl]=useState<string|null>(null),[phase,setPhase]=useState<Phase>('idle'),[busy,setBusy]=useState(false);
   const [confirm,setConfirm]=useState(false),[error,setError]=useState('');
   const media=useRef<HTMLVideoElement|null>(null),objectUrl=useRef<string|null>(null),nonce=useRef<string|null>(null),controller=useRef<AbortController|null>(null);
@@ -20,6 +20,7 @@ export default function FinalVideoPublication({item,plan,disabled,onBusy,onPubli
   const delivery=plan.delivery;
   const reset=()=>{stop.current?.();stop.current=null;controller.current?.abort();controller.current=null;nonce.current=null;media.current?.pause();if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);objectUrl.current=null;setUrl(null);setConfirm(false);setPhase('idle');setBusy(false);onBusy(false)};
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;stop.current?.();controller.current?.abort();if(objectUrl.current)URL.revokeObjectURL(objectUrl.current);nonce.current=null;onBusy(false)}},[onBusy]);
+  useEffect(()=>{if(initialReview){const u=URL.createObjectURL(initialReview.blob);objectUrl.current=u;nonce.current=initialReview.nonce;setUrl(u);return()=>{URL.revokeObjectURL(u);objectUrl.current=null;nonce.current=null}}},[initialReview]);
   async function load(){
     if(disabled||busy||!delivery||!canStartManualVideoDelivery(plan))return;
     reset();setBusy(true);onBusy(true);setError('');
@@ -58,7 +59,7 @@ export default function FinalVideoPublication({item,plan,disabled,onBusy,onPubli
     catch{fail()}
   }
   async function publish(){
-    if(!delivery||!nonce.current||!confirm||phase!=='complete'||busy||disabled||!canStartManualVideoDelivery(plan))return;
+    if(!publicationEnabled||!delivery||!nonce.current||!confirm||phase!=='complete'||busy||disabled||!canStartManualVideoDelivery(plan))return;
     const c=new AbortController();controller.current=c;setBusy(true);onBusy(true);setError('');
     try{parseRelease(await publishFinalVideo(item,plan,nonce.current,true,c.signal),item.id);if(c.signal.aborted||!mounted.current)return;reset();onPublished();}
     catch(e){if(!c.signal.aborted&&mounted.current){setError(errorMessage(e));setConfirm(false);nonce.current=null;setPhase('failed')}}
@@ -66,18 +67,18 @@ export default function FinalVideoPublication({item,plan,disabled,onBusy,onPubli
   }
   if(!delivery)return null;
   return <section className="mt-4 rounded-lg border border-blue-500/30 bg-slate-950 p-4 space-y-3">
-    <h3 className="font-semibold text-blue-200">Final video • synthetic pilot only</h3>
+    <h3 className="font-semibold text-blue-200">Final video • {initialReview?'exact private review':'synthetic pilot only'}</h3>
     <p className="text-sm text-slate-400">Every independent visual and audio segment must have passing human findings before the exact delivery can be reviewed. The final video remains private until explicit Super Admin publication.</p>
     {error&&<p role="alert" className="text-red-200">{error}</p>}
-    <button className={btn} disabled={disabled||busy||phase==='playing'||!canStartManualVideoDelivery(plan)} onClick={()=>void load()}>Load exact final private video</button>
+    {!initialReview&&<button className={btn} disabled={disabled||busy||phase==='playing'||!canStartManualVideoDelivery(plan)} onClick={()=>void load()}>Load exact final private video</button>}
     {url&&<><video key={url} ref={media} src={url} preload="metadata" playsInline className="max-h-[440px] w-full object-contain" onLoadedMetadata={metadata} onError={()=>{reset();setPhase('failed');setError('Final video failed playback.')}} aria-label="Exact private final delivery"/>
       <p className="text-xs break-all">SHA-256: {delivery.digest}</p>
       <button className={btn} disabled={phase!=='loaded'||busy||disabled} onClick={()=>void play()}>Play final video with sound</button>
     </>}
     {phase==='complete'&&<p role="status" className="text-emerald-200">Local full playback verified. Confirm your own final human decision.</p>}
-    <fieldset disabled={phase!=='complete'||busy||disabled} className="space-y-3">
+    <fieldset disabled={!publicationEnabled||phase!=='complete'||busy||disabled||!canStartManualVideoDelivery(plan)} className="space-y-3">
       <label className="flex gap-2 text-sm"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/>I personally watched and listened to this entire exact final video, confirmed rental relevance, safe content and no external contact information, and explicitly authorize publication of these exact bytes.</label>
-      <button className={btn+' bg-emerald-600'} disabled={!confirm||phase!=='complete'||busy||disabled} onClick={()=>void publish()}>Approve and publish this exact video</button>
+      <button className={btn+' bg-emerald-600'} disabled={!publicationEnabled||!confirm||phase!=='complete'||busy||disabled||!canStartManualVideoDelivery(plan)} onClick={()=>void publish()}>Approve and publish this exact video</button>
     </fieldset>
   </section>
 }
