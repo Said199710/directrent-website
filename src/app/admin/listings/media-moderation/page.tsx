@@ -56,7 +56,7 @@ function ModerationQueue(){
     <div className="grid gap-4 lg:grid-cols-[minmax(230px,1fr)_minmax(0,2fr)]">
       <section className={panel}>
         <h2 className="font-semibold mb-3">Review queue ({items.length})</h2>
-        <ul className="space-y-2">{items.map(row=><li key={row.id}><button disabled={busy} aria-pressed={selected===row.id} className={'w-full rounded-lg border p-3 text-left disabled:opacity-50 '+(selected===row.id?'border-blue-600 bg-blue-500/15':'border-white/10')} onClick={()=>{setNotice('');setSelected(row.id)}}><span className="block font-semibold">{row.media_type==='image'?'Image':'Video'} #{row.id}</span><span className="text-sm text-slate-400">Listing #{row.listing_id} • {row.status==='approved'?'Approved / private':'Pending'}</span></button></li>)}</ul>
+        <ul className="space-y-2">{items.map(row=><li key={row.id}><button disabled={busy} aria-pressed={selected===row.id} className={'w-full rounded-lg border p-3 text-left disabled:opacity-50 '+(selected===row.id?'border-blue-600 bg-blue-500/15':'border-white/10')} onClick={()=>{setNotice('');setSelected(row.id)}}><span className="block font-semibold">{row.media_type==='image'?'Image':'Video'} #{row.id}</span><span className="text-sm text-slate-400">Listing #{row.listing_id} • {row.status==='approved'?'Approved / private':'Pending'} • {row.reason.replaceAll('_',' ')}</span></button></li>)}</ul>
       </section>
       {item?<ReviewPanel key={item.id+'-'+version} item={item} publicationEnabled={publicationEnabled} setParentBusy={setBusy} onSaved={decision=>{setNotice(decision==='released'?'Approved image released after explicit review.':'Review '+decision+'. No media was published.');setVersion(v=>v+1)}}/>:<section className={panel}>Select a private media item to review.</section>}
     </div>
@@ -88,7 +88,7 @@ function ReviewPanel({item,publicationEnabled,setParentBusy,onSaved}:{item:Revie
     catch(e){if(!abort.signal.aborted){onFailure?.();setError(message(e))}}
     finally{if(!abort.signal.aborted){controller.current=null;setOperation('');setParentBusy(false)}}
   }
-  if(item.media_type==='video')return <PrivateVideoReview item={item} setParentBusy={setParentBusy}/>;
+  if(item.media_type==='video')return <PrivateVideoReview item={item} setParentBusy={setParentBusy} publicationEnabled={publicationEnabled}/>;
   const approved=mediaChecks.every(({key})=>checks[key]==='pass');
   const canSubmit=!operation&&!locked&&canCommitDecision(item,checks,complete,preview?.digest||null,viewed);
   const readyForRelease=!operation&&!locked&&canReleaseMedia(item,publicationEnabled,preview?.digest||null,viewed,releaseConfirmed);
