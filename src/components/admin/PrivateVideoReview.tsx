@@ -1,7 +1,7 @@
 "use client";
 import {useCallback,useEffect,useId,useRef,useState} from 'react';
 import FinalVideoPublication from './FinalVideoPublication';
-import {getVideoReview,requestVideoReview,loadVerifiedTrack,recordVideoReview} from '@/lib/media-moderation-api';
+import {getVideoReview,requestVideoReview,loadVerifiedTrack,recordVideoReview,isGeneralVideoReview,startFinalVideoReview} from '@/lib/media-moderation-api';
 import {ContinuousPlayback,parseVideoReview,segmentKey,type VideoReview,type Segment,type Artifact,type Dimension,type Verdict} from '@/lib/video-review-policy';
 import type {ReviewItem} from '@/lib/media-moderation-policy';
 const panel='rounded-xl border border-white/10 bg-slate-900 text-slate-100 p-5';
@@ -11,8 +11,10 @@ const errorText=(e:unknown)=>e instanceof Error?e.message:'Video review unavaila
 const sec=(ms:number)=>(ms/1000).toFixed(ms%1000?2:0)+'s';
 
 type PlaybackSession={element:HTMLMediaElement;phase:'preparing'|'playing'|'done';tracker:ContinuousPlayback;frame:number;callback:number|null;observedFrame:boolean;context:AudioContext|null;source:MediaElementAudioSourceNode|null;cleanup:()=>void};
-export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem;setParentBusy:(value:boolean)=>void}){
+export default function PrivateVideoReview({item,setParentBusy,publicationEnabled=false}:{item:ReviewItem;setParentBusy:(value:boolean)=>void;publicationEnabled?:boolean}){
   const controlId=useId();
+  const general=isGeneralVideoReview();
+  const [sessionReview,setSessionReview]=useState<{blob:Blob;nonce:string}|null>(null);
   const [plan,setPlan]=useState<VideoReview|null>(null);
   const [synthetic,setSynthetic]=useState(false);
   const [selectedKey,setSelectedKey]=useState<string|null>(null);
@@ -38,7 +40,7 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
   const recordedClaim=selected&&plan?.attestations.find(a=>segmentKey(a)===segmentKey(selected));
   const recorded=!!recordedClaim;
   const claimCounts=plan?.attestations.reduce((tot,a)=>{for(const result of Object.values(a.verdicts)){if(result==='unknown')tot.unknown++;if(result==='fail')tot.fail++}return tot;},{unknown:0,fail:0});
-  const canRecord=!!plan&&!!selected&&!recorded&&phase==='complete'&&confirm&&selected.dimensions.every(d=>['pass','fail','unknown'].includes(verdicts[d]||''))&&!busy;
+  const canRecord=!!plan&&!!selected&&!recorded&&phase==='complete'&&confirm&&selected.dimensions.every(d=>['pass','fail','unknown'].includes(verdicts[d]||''))&&!busy&&(!general||!!sessionReview);
   const clearPlayback=()=>{
     const s=active.current;active.current=null;
     if(s){s.phase='done';s.tracker.cancel();s.cleanup();s.element.pause();}
@@ -57,16 +59,22 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
     finally{if(!c.signal.aborted&&mounted.current){controller.current=null;setBusy('');setParentBusy(false)}}
   }
   function refresh(){void run('Loading private video review…',async signal=>{
-    clearPreview();setSelectedKey(null);setPlan(null);
+    clearPreview();setSelectedKey(null);setPlan(null);setSessionReview(null);
     const result=parseVideoReview(await getVideoReview(item,signal));if(!signal.aborted)setPlan(result);
   },()=>setPlan(null))}
+  function startSession(){if(!general||!plan||plan.state!=='ready'||!plan.delivery)return;void run('Opening exact private review session…',async signal=>{
+    clearPreview();setSelectedKey(null);setSessionReview(null);const first=await startFinalVideoReview(item,plan,signal);
+    const next=parseVideoReview(await getVideoReview(item,signal));
+    if(next.original_digest!==plan.original_digest||next.plan_digest!==plan.plan_digest||next.delivery?.digest!==plan.delivery?.digest||next.attestations.length!==0)throw new Error('Exact review session changed. Start again.');
+    if(!signal.aborted){setSessionReview(first);setPlan(next);setNotice('Review session started. Review every track and the exact final video before deciding.');}
+  },()=>{setSessionReview(null);setPlan(null)})}
   function request(){if(!synthetic||!plan||plan.state!=='not_requested')return;void run('Requesting synthetic-only video analysis…',async signal=>{
     clearPreview();setSelectedKey(null);const before=plan.original_digest;
     await requestVideoReview(item,before,signal);
     const result=parseVideoReview(await getVideoReview(item,signal));
     if(result.original_digest!==before)throw new Error('The video changed. Refresh before review.');if(!signal.aborted){setPlan(result);setSynthetic(false)}
   },()=>setPlan(null))}
-  function load(){if(!artifact||!selected)return;void run('Verifying private track bytes…',async signal=>{
+  function load(){if(!artifact||!selected||(general&&!sessionReview))return;void run('Verifying private track bytes…',async signal=>{
     clearPreview();const blob=await loadVerifiedTrack(item,artifact,signal);
     if(signal.aborted)return;const url=URL.createObjectURL(blob);objectUrl.current=url;setPreview({artifact,url});
   },clearPreview)}
@@ -77,7 +85,7 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
     setReady(true);
   }
   async function play(){
-    if(finalBusy||!selected||!artifact||!preview||!ready||busy||active.current||recorded||phase==='complete')return;
+    if(finalBusy||!selected||!artifact||!preview||!ready||busy||active.current||recorded||phase==='complete'||(general&&!sessionReview))return;
     const el=media.current;if(!el||el.src!==objectUrl.current||document.visibilityState!=='visible')return;
     setError('');setNotice('');setVerdicts({});setConfirm(false);setProgress(0);setPhase('playing');setParentBusy(true);
     let seekTimer=0;let preparationTimer=0;let rejectSeek:(reason:Error)=>void=()=>{};
@@ -142,21 +150,21 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
   function save(){
     if(!canRecord||!plan||!selected)return;
     void run('Recording advisory human findings…',async signal=>{
-      const before=plan.plan_digest;const response=await recordVideoReview(item,plan,selected,verdicts,signal);
+      const before=plan.plan_digest;const response=await recordVideoReview(item,plan,selected,verdicts,signal,sessionReview?.nonce);
       if(!response||typeof response!=='object'||(response as Record<string,unknown>).client_claim_only!==true||(response as Record<string,unknown>).may_publish!==false)throw new Error('Could not confirm the advisory-only record. Refresh before retrying.');
       const next=parseVideoReview(await getVideoReview(item,signal));
       if(next.plan_digest!==before||next.original_digest!==plan.original_digest||!next.attestations.some(a=>segmentKey(a)===segmentKey(selected)&&a.artifact_digest===selected.artifact_digest&&selected.dimensions.every(d=>a.verdicts[d]===verdicts[d])))throw new Error('Could not confirm persisted segment findings. Refresh before retrying.');
       if(!signal.aborted){clearPreview();setPlan(next);setNotice('Advisory findings recorded. Video remains pending and private.');}
     },()=>{clearPreview();setPlan(null);setSelectedKey(null)});
   }
-  if(published)return <section className={panel}><p role="status" className="text-emerald-200 font-semibold">Exact reviewed video published for the explicitly enabled pilot. Refresh the media queue to continue.</p></section>;
+  if(published)return <section className={panel}><p role="status" className="text-emerald-200 font-semibold">Exact video approved. Property verification must remain current before public playback. Refresh the media queue.</p></section>;
   return <section className={panel}>
     <h2 className="font-semibold">Video #{item.id} • Listing #{item.listing_id}</h2>
-    <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-4 text-amber-200">Video remains pending. This isolated synthetic pilot workflow records advisory findings. When a verified final MP4 is available, a separate explicit human review and publication decision is required.</p>
+    <p role="status" className="mt-3 rounded-lg bg-amber-500/10 p-4 text-amber-200">Video remains pending. {general?"Private intake queues video automatically. A new review session binds findings and exact playback to your current MFA session.":"This isolated synthetic pilot records advisory findings."} A separate explicit publication decision is required.</p>
     <p className="text-sm text-slate-400 mt-3">The server validates private track identity. This browser checks local playback continuity, not cryptographic proof of human attention. Every video and audio track must be reviewed independently; segment findings never publish media by themselves.</p>
     {error&&<p role="alert" className="my-3 rounded-lg bg-red-500/10 p-3 text-red-200">{error}</p>}
     {notice&&<p role="status" className="my-3 text-emerald-200">{notice}</p>}
-    <button className={button+' mt-3'} disabled={!!busy||finalBusy||phase==='playing'} onClick={refresh}>{plan?'Refresh video review':'Load video review status'}</button>
+    {general&&item.reason!=='awaiting_admin_review'&&<p className="mt-2 text-sm">Queue: {item.reason.replaceAll('_',' ')}. Refresh the queue when processing finishes.</p>}<button className={button+' mt-3'} disabled={!!busy||finalBusy||phase==='playing'||(general&&item.reason!=='awaiting_admin_review')} onClick={refresh}>{plan?'Refresh video review':'Load video review status'}</button>
     {plan&&<div className="mt-4 space-y-3">
       <p className="text-sm">Review state: <strong>{plan.state}</strong> · Original SHA-256: <span className="font-mono break-all">{plan.original_digest.slice(0,12)}…</span></p>
       {plan.state==='queued'&&<p role="status" className="rounded-lg bg-slate-800 p-3 text-sm">Waiting for an isolated video worker. Refresh status to check whether the tracks are ready.</p>}
@@ -164,12 +172,13 @@ export default function PrivateVideoReview({item,setParentBusy}:{item:ReviewItem
       {plan.state==='failed'&&<p role="alert" className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-100">The worker could not prepare a complete verified track plan. Keep this video private; an authorized operator must investigate before any retry.</p>}
       {plan.state==='not_requested'&&<><label className="flex gap-2 text-sm"><input type="checkbox" checked={synthetic} disabled={!!busy} onChange={e=>setSynthetic(e.target.checked)}/>I confirm this is synthetic test media, not customer footage.</label><button className={button} disabled={!synthetic||!!busy} onClick={request}>Request synthetic review</button></>}
       {plan.state==='ready'&&<>
+        {general&&<button className={button} disabled={!!busy||finalBusy||phase==='playing'} onClick={startSession}>{sessionReview?'Restart review session (clears previous findings)':'Start exact private review session'}</button>}
         <div className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-100"><strong>Automated advice only — not clearance</strong><ul className="mt-2 space-y-1">{([
           ['contact_flag','Possible external contact'],['safety_flag','Possible unsafe content'],['relevance_flag','Possible unrelated property content']
         ] as const).map(([key,label])=><li key={key}>{label}: {plan.advisory?.[key]===true?'flagged for attention':'no flag reported / unknown'}</li>)}</ul><p className="mt-2">No flag does not mean the content passed. Providers may be unavailable or uncertain. Review all visual and audio intervals.</p></div>
         <h3 className="font-semibold">Independent track segments</h3><p className="text-sm text-slate-400">{plan.attestations.length} / {plan.segments.length} segments have advisory findings. {claimCounts?.unknown||0} uncertain and {claimCounts?.fail||0} failed checks recorded. Each segment includes its full interval. All findings remain pending.</p>
-        <ul className="space-y-2">{plan.segments.map(s=><li key={segmentKey(s)}><button className={button+' w-full text-left '+(selectedKey===segmentKey(s)?'bg-blue-500/20':'')} aria-pressed={selectedKey===segmentKey(s)} disabled={!!busy||finalBusy||phase==='playing'} onClick={()=>{clearPreview();setError('');setNotice('');setSelectedKey(segmentKey(s))}}>{s.kind==='video'?'Visual':'Audio'} track {s.track_id} • {sec(s.start_ms)}–{sec(s.end_ms)} {plan.attestations.some(a=>segmentKey(a)===segmentKey(s))?' • Findings recorded':''}</button></li>)}</ul>
-        {plan.delivery&&<FinalVideoPublication key={plan.delivery.digest} item={item} plan={plan} disabled={!!busy||phase==='playing'} onBusy={finalOnBusy} onPublished={()=>{clearPreview();setPublished(true)}}/>}
+        <ul className="space-y-2">{plan.segments.map(s=><li key={segmentKey(s)}><button className={button+' w-full text-left '+(selectedKey===segmentKey(s)?'bg-blue-500/20':'')} aria-pressed={selectedKey===segmentKey(s)} disabled={!!busy||finalBusy||phase==='playing'||(general&&!sessionReview)} onClick={()=>{clearPreview();setError('');setNotice('');setSelectedKey(segmentKey(s))}}>{s.kind==='video'?'Visual':'Audio'} track {s.track_id} • {sec(s.start_ms)}–{sec(s.end_ms)} {plan.attestations.some(a=>segmentKey(a)===segmentKey(s))?' • Findings recorded':''}</button></li>)}</ul>
+        {plan.delivery&&(!general||sessionReview)&&<FinalVideoPublication key={plan.delivery.digest+(sessionReview?.nonce||'')} item={item} plan={plan} initialReview={sessionReview||undefined} publicationEnabled={!general||publicationEnabled} disabled={!!busy||phase==='playing'} onBusy={finalOnBusy} onPublished={()=>{clearPreview();setPublished(true);setSessionReview(null)}}/>}
       </>}
     </div>}
     {selected&&artifact&&<div className="mt-5 border-t border-white/10 pt-4 space-y-3">
