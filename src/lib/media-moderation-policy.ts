@@ -21,8 +21,10 @@ export function mediaModerationAllowed(api: string | undefined, origin: string |
 export function productionPilotMediaAllowed(api:string|undefined,origin:string|undefined,enabled:string|undefined):boolean {
   return enabled==='true' && api?.replace(/\/$/,'')===MEDIA_PRODUCTION_API && origin===MEDIA_PRODUCTION_ADMIN_ORIGIN;
 }
-export function mediaReviewScope(api:string|undefined,origin:string|undefined,enabled:string|undefined):'staging'|'production-pilot'|null {
-  if(mediaModerationAllowed(api,origin))return 'staging';
+export function mediaReviewScope(api:string|undefined,origin:string|undefined,enabled:string|undefined,generalEnabled?:string):'staging'|'production-pilot'|'staging-general'|'production-general'|null {
+  if(mediaModerationAllowed(api,origin))return generalEnabled==='true'?'staging-general':'staging';
+  if(generalEnabled==='true'&&enabled==='true')return null;
+  if(generalEnabled==='true'&&api?.replace(/\/$/,'')===MEDIA_PRODUCTION_API&&origin===MEDIA_PRODUCTION_ADMIN_ORIGIN)return 'production-general';
   return productionPilotMediaAllowed(api,origin,enabled)?'production-pilot':null;
 }
 /** Guard credentials/session traffic on previews before any admin API request.
