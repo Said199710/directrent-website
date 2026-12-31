@@ -7,10 +7,11 @@ export function isStagingMediaEnabled(): boolean {
   return mediaModerationAllowed(API_URL, typeof window==='undefined' ? undefined : window.location.origin);
 }
 export function getMediaReviewScope(){
-  return mediaReviewScope(API_URL,typeof window==='undefined'?undefined:window.location.origin,process.env.NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT);
+  return mediaReviewScope(API_URL,typeof window==='undefined'?undefined:window.location.origin,process.env.NEXT_PUBLIC_DIRECTRENT_MEDIA_PRODUCTION_PILOT,process.env.NEXT_PUBLIC_DIRECTRENT_MEDIA_GENERAL_REVIEW);
 }
 export function isMediaReviewEnabled(){return getMediaReviewScope()!==null}
-export function mediaReviewLabel(){return getMediaReviewScope()==='production-pilot'?'Production pilot • synthetic only':'Staging • synthetic only'}
+export function isGeneralVideoReview(){const scope=getMediaReviewScope();return scope==='production-general'||scope==='staging-general'}
+export function mediaReviewLabel(){const scope=getMediaReviewScope();return scope==='production-general'?'Private video review • production':scope==='staging-general'?'Private video review • staging':scope==='production-pilot'?'Production pilot • synthetic only':'Staging • synthetic only'}
 
 function reviewPath(id:number, action:'preview'|'classify'|'decision'|'release'|'video-review'){
   if(!Number.isSafeInteger(id)||id<=0)throw new Error('Invalid media review ID.');
@@ -21,7 +22,7 @@ async function secureFetch(path:string,init:RequestInit={}):Promise<Response>{
   if(!scope)throw new Error('Media moderation is not enabled for this workspace.');
   const token=getAdminToken();
   if(!token)throw new Error('Sign in with Super Admin and MFA to review media.');
-  const response=await fetch((scope==='production-pilot'?MEDIA_PRODUCTION_API:MEDIA_STAGING_API)+path,{
+  const response=await fetch(((scope==='production-pilot'||scope==='production-general')?MEDIA_PRODUCTION_API:MEDIA_STAGING_API)+path,{
     ...init,
     headers:{...(init.body&&typeof init.body==='string'?{'Content-Type':'application/json'}:{}),Authorization:'Bearer '+token,Accept:'application/json, image/jpeg, image/png, image/webp, video/mp4, audio/wav'},
     credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'
@@ -35,7 +36,7 @@ async function secureFetch(path:string,init:RequestInit={}):Promise<Response>{
   return response;
 }
 export async function getMediaQueue(signal:AbortSignal):Promise<unknown>{
-  return (await secureFetch('/listings/moderation/queue',{signal})).json();
+  return (await secureFetch(isGeneralVideoReview()?'/listings/moderation/general-review/queue':'/listings/moderation/queue',{signal})).json();
 }
 export async function classifyImage(item:ReviewItem,signal:AbortSignal):Promise<unknown>{
   if(item.media_type!=='image'||item.status!=='pending')throw new Error('Only pending images may be classified.');
@@ -86,10 +87,11 @@ export async function releaseMedia(item:ReviewItem,publicationEnabled:boolean,bo
 import {MAX_ARTIFACT_BYTES, canStartManualVideoDelivery, type Artifact, type VideoReview, type Segment, type Dimension, type Verdict} from './video-review-policy';
 function videoPath(item:ReviewItem){
   if(item.media_type!=='video'||item.status!=='pending'||item.published!==false)throw new Error('Only private pending videos may be reviewed.');
-  return reviewPath(item.id,'video-review');
+  return isGeneralVideoReview()?'/listings/moderation/general-review/'+item.id:reviewPath(item.id,'video-review');
 }
 export async function getVideoReview(item:ReviewItem,signal:AbortSignal):Promise<unknown>{return (await secureFetch(videoPath(item),{signal})).json()}
 export async function requestVideoReview(item:ReviewItem,expectedDigest:string,signal:AbortSignal):Promise<unknown>{
+  if(isGeneralVideoReview())throw new Error('Owner intake creates the job automatically.');
   if(!/^[a-f0-9]{64}$/.test(expectedDigest))throw new Error('The original digest is invalid.');
   const body=new FormData();body.set('expected_digest',expectedDigest);body.set('synthetic_confirmed','true');
   return (await secureFetch(videoPath(item)+'/request',{method:'POST',body,signal})).json();
@@ -109,16 +111,18 @@ export async function loadVerifiedTrack(item:ReviewItem,artifact:Artifact,signal
   if(actual!==digest||signal.aborted)throw new Error('Track integrity check failed. Video remains pending.');
   return blob;
 }
-export async function recordVideoReview(item:ReviewItem,plan:VideoReview,segment:Segment,verdicts:Partial<Record<Dimension,Verdict>>,signal:AbortSignal):Promise<unknown>{
+export async function recordVideoReview(item:ReviewItem,plan:VideoReview,segment:Segment,verdicts:Partial<Record<Dimension,Verdict>>,signal:AbortSignal,nonce?:string):Promise<unknown>{
   if(!plan.plan_digest||!plan.segments.includes(segment)||!segment.dimensions.every(d=>['pass','fail','unknown'].includes(verdicts[d]||'')))throw new Error('Review evidence is invalid.');
-  const body=JSON.stringify({plan_digest:plan.plan_digest,track_id:segment.track_id,start_ms:segment.start_ms,end_ms:segment.end_ms,artifact_digest:segment.artifact_digest,verdicts,complete_human_review:true});
+  const claim={plan_digest:plan.plan_digest,track_id:segment.track_id,start_ms:segment.start_ms,end_ms:segment.end_ms,artifact_digest:segment.artifact_digest,verdicts,complete_human_review:true};
+  if(isGeneralVideoReview()&&(!nonce||! /^[A-Za-z0-9_-]{43}$/.test(nonce)))throw new Error("Start a fresh private review session first.");
+  const body=JSON.stringify(isGeneralVideoReview()?{nonce,claim}:claim);
   return (await secureFetch(videoPath(item)+'/attest',{method:'POST',body,signal})).json();
 }
 
 
 /** Exact, private, server-timed final MP4 preview. Staging only by secureFetch. */
 export async function startFinalVideoReview(item:ReviewItem,plan:VideoReview,signal:AbortSignal):Promise<{blob:Blob;nonce:string}>{
-  if(!canStartManualVideoDelivery(plan)||!plan.delivery)throw new Error('Complete every advisory segment before opening final video.');
+  if(!plan.delivery||(isGeneralVideoReview()?plan.state!=='ready':!canStartManualVideoDelivery(plan)))throw new Error('Verified private video is not ready.');
   const d=plan.delivery;const body=new FormData();body.set('expected_delivery_digest',d.digest);
   const response=await secureFetch(videoPath(item)+'/manual-start',{method:'POST',body,signal});
   const mime=response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
